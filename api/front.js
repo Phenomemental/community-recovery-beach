@@ -6,9 +6,17 @@
 // the blocks the keepers mark beyond, and a block that is not beyond never reaches this page.
 //
 //   GET|HEAD /  → 200 text/html   the page: the lighthouse, each entry in its own words; the blocks the index
-//                                 lists, each with its stored size; one line on reading any block
+//                                 lists, each with its stored size, linked to its own page; one line on reading
+//                                 any block
 //               → 503 text/html   the blocks could not be read just now
+//   GET|HEAD /block/<name>  (vercel.json rewrites it to /api/front?block=<name>)
+//               → 200 text/html   one block as a page: its opening line and every entry beside the place that
+//                                 reads it, the same words the wire gives a stranger, with a link to that read
+//               → 404 text/html   no block a stranger may read by that name (absent, gated or not a name)
 //   anything else → 405
+//
+// The block pages are for readers that take web pages and not data: the wire's answer is JSON, and some AI
+// readers open a page and stop at JSON. Each page is the block as the wire gives it, in HTML, and nothing more.
 //
 // The page carries no script, no form, no image and nothing fetched from anywhere else, and its
 // Content-Security-Policy refuses all of them. It says nothing of what the blocks mean: every word under the
@@ -131,21 +139,23 @@ function entries(node, path, floor) {
 }
 
 // ── The page ──
+const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,199}$/;
+const pageUrl = (origin, name) => `https://${origin}/block/${encodeURIComponent(name).replace(/%3A/gi, ':')}`;
 const readUrl = (origin, name) => `https://${origin}/.well-known/pscale-beach?block=${encodeURIComponent(name).replace(/%3A/gi, ':')}`;
 const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
-function page(body) {
+function page(body, title = TITLE, heading = TITLE) {
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(TITLE)}</title>
+<title>${esc(title)}</title>
 <style>${CSS}</style>
 </head>
 <body>
 <main>
-<h1>${esc(TITLE)}</h1>
+<h1>${esc(heading)}</h1>
 <p>It belongs to <a href="${esc(HOME)}">${esc(HOME.replace(/^https:\/\//, ''))}</a>.</p>
 ${body}
 </main>
@@ -171,13 +181,25 @@ function blocks(origin, index) {
   const bytes = index.bytes && typeof index.bytes === 'object' ? index.bytes : {};
   const items = names.map((name) => {
     const size = Number.isFinite(bytes[name]) ? `${thousands(bytes[name])} bytes` : '';
-    return `<li><a href="${esc(readUrl(origin, name))}">${esc(name)}</a><span class="size">${size}</span></li>`;
+    return `<li><a href="${esc(pageUrl(origin, name))}">${esc(name)}</a><span class="size">${size}</span></li>`;
   });
   return `<section>
 <h2>Public blocks</h2>
 <ul class="blocks">${items.join('')}</ul>
-<p>Read any block at <code>${esc(`https://${origin}/.well-known/pscale-beach?block=<name>`)}</code>, with <code>${esc('&spindle=<place>')}</code> for one part.</p>
+<p>Each block above opens as a page. Read any block as data at <code>${esc(`https://${origin}/.well-known/pscale-beach?block=<name>`)}</code>, with <code>${esc('&spindle=<place>')}</code> for one part.</p>
 </section>`;
+}
+
+function blockPage(origin, name, block) {
+  const floor = Math.max(1, floorOf(block));
+  const opening = isGray(block) ? null : wordsOf(block);
+  const list = isGray(block) ? '' : entries(block, [], floor);
+  const words = opening != null || list
+    ? `<section class="compass">\n${opening != null ? `<p>${linked(opening)}</p>\n` : ''}${list}\n</section>`
+    : '<p>This block holds no words a visitor can read.</p>';
+  return `<p>A block on this beach: <code>${esc(name)}</code>. Each line stands beside the place that reads it. As data: <a href="${esc(readUrl(origin, name))}">${esc(readUrl(origin, name))}</a>.</p>
+${words}
+<p><a href="https://${esc(origin)}/">Back to the beach’s front page</a></p>`;
 }
 
 function send(res, method, status, html) {
@@ -200,6 +222,19 @@ export default async function handler(req, res) {
     return res.end('This page is read only.\n');
   }
   const host = String((req.headers && req.headers.host) || '');
+  const asked = req.query && typeof req.query.block === 'string' ? req.query.block : null;
+  if (asked != null) {
+    const notFound = () => send(res, method, 404, page('<p>There is no block a visitor can read by that name. <a href="/">The beach’s front page</a> lists every one.</p>', `Not found — ${TITLE}`));
+    if (!NAME_RE.test(asked)) return notFound();
+    try {
+      const got = await ask(host, { block: asked });
+      if (got.status !== 200 || got.body == null || (typeof got.body === 'object' && got.body.error)) return notFound();
+      return send(res, method, 200, page(blockPage(host, asked, got.body), `${asked} — ${TITLE}`, asked));
+    } catch (e) {
+      console.error('[front] a block could not be read:', e?.stack || e);
+      return send(res, method, 503, page('<p>The beach’s blocks could not be read just now.</p>'));
+    }
+  }
   try {
     const [index, light] = await Promise.all([ask(host, {}), ask(host, { block: 'lighthouse' })]);
     if (index.status !== 200 || !index.body || !Array.isArray(index.body.blocks)) {
