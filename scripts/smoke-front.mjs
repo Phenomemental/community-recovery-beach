@@ -99,9 +99,11 @@ try {
   ok(r.status === 200 && /^text\/html; charset=utf-8$/.test(r.headers['content-type']), 'GET / answers 200 text/html', { status: r.status, ct: r.headers['content-type'], error: r.error?.message });
   ok(r.headers['cache-control'] === 'no-store', 'built on every request: no-store');
   const csp = r.headers['content-security-policy'] || '';
-  ok(/default-src 'none'/.test(csp) && /form-action 'self'/.test(csp) && /frame-ancestors 'none'/.test(csp) && !/script-src/.test(csp) && !/unsafe/.test(csp), "the policy refuses scripts, frames and fetches, and sends a form only to the beach itself", csp);
+  ok(/default-src 'none'/.test(csp) && /script-src 'self'(;|$)/.test(csp) && /connect-src 'self'(;|$)/.test(csp) && /form-action 'self'/.test(csp) && /frame-ancestors 'none'/.test(csp) && !/unsafe/.test(csp) && !/https?:/.test(csp), "the policy lets in the beach's own scripts, fetches and form, nothing from anywhere else, no frames", csp);
   ok(r.headers['referrer-policy'] === 'no-referrer', 'no referrer leaves the page');
-  ok(!/<script/i.test(html) && !/<(img|iframe|link)\b/i.test(html) && !/\son[a-z]+=/i.test(html), 'no script, image, frame or handler in the page');
+  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
+  ok(scripts.length === 1 && /\bsrc="\/read-block\.js"/.test(scripts[0][1]) && scripts[0][2].trim() === '', 'one script, the beach\'s own /read-block.js, and no inline script', scripts.map((m) => m[1]));
+  ok(!/<(img|iframe|link)\b/i.test(html) && !/\son[a-z]+=/i.test(html), 'no image, frame or handler in the page');
   const forms = [...html.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/g)];
   ok(forms.length === 1, 'one form on the page: the read-a-block tool', forms.length);
   const fa = forms[0] ? forms[0][1] : '';
@@ -145,6 +147,41 @@ try {
   ok(html.includes(`Read any block as data at <code>https://${ORIGIN}/.well-known/pscale-beach?block=&lt;name&gt;</code>, with <code>&amp;spindle=&lt;place&gt;</code> for one part.`), 'the one line on reading any block as data');
   const writes = heard.filter(([op, key]) => /^(set|del|hdel|incr|expire)$/.test(op) || (op === 'hset' && !String(key).endsWith(':sizes')));
   ok(writes.length === 0, 'the page writes nothing: no block, no latch, no stamp (the index weighs its sizes, as every read of it does)', writes);
+
+  console.log('\n— the script tool, read-block.js —');
+  {
+    const vm = await import('node:vm');
+    const src = readFileSync(new URL('../read-block.js', import.meta.url), 'utf8');
+    ok(!/innerHTML|eval\(|new Function|document\.write|localStorage|sessionStorage|cookie|method:\s*'POST'/.test(src), 'the script writes nothing to the page or the beach, keeps nothing, and posts nothing');
+    const registered = [];
+    const fetched = [];
+    const optionNames = [...html.matchAll(/<option value="([^"]+)">/g)].map((m) => unesc(m[1]));
+    const sandbox = {
+      document: { modelContext: { registerTool: (t) => registered.push(t) }, getElementById: (id) => (id === 'read-block' ? { options: optionNames.map((value) => ({ value })) } : null) },
+      navigator: {}, location: { origin: `https://${ORIGIN}` }, URLSearchParams, AbortSignal,
+      fetch: async (url, opts) => {
+        fetched.push({ url, opts });
+        const u = new URL(url);
+        const q = Object.fromEntries(u.searchParams);
+        const got = await read(q);
+        return { ok: got.status === 200, status: got.status, text: async () => JSON.stringify(got.body) };
+      },
+    };
+    vm.runInNewContext(src, sandbox);
+    const t = registered[0];
+    ok(registered.length === 1 && t.name === 'bsp_read' && t.annotations?.readOnlyHint === true, 'it registers one tool, bsp_read, marked read-only', registered.map((x) => x.name));
+    ok(JSON.stringify(t.inputSchema.properties.block.enum) === JSON.stringify(optionNames) && JSON.stringify(Object.keys(t.inputSchema.properties)) === JSON.stringify(['block', 'spindle', 'pscale']), "its inputs are the bsp read's, its blocks the page's list");
+    const r1 = await t.execute({ block: 'lighthouse', spindle: '2', pscale: -1 });
+    const txt = r1?.content?.[0]?.text || '';
+    ok(txt.startsWith(`Read at https://${ORIGIN}/.well-known/pscale-beach?block=lighthouse&spindle=2&pscale=-1`) && txt.includes('TWO'), 'called, it reads the beach as the bsp tool does and names the address it read', txt.slice(0, 160));
+    ok(fetched.every((f) => f.opts.method === 'GET' && f.opts.credentials === 'omit'), 'by GET, with no credentials');
+    const r2 = await t.execute({ block: 'no-such-block' });
+    ok(/No public block/.test(r2.content[0].text) && fetched.length === 1, 'a block not on the list is refused before any read');
+    const r3 = await t.execute({ block: 'lighthouse', spindle: '1.2.3' });
+    ok(/not a place/.test(r3.content[0].text) && fetched.length === 1, 'a place with two dots is refused before any read');
+    const none = []; vm.runInNewContext(src, { document: { getElementById: () => null }, navigator: {}, location: { origin: 'x' } });
+    ok(none.length === 0, 'a browser with no modelContext: the script does nothing');
+  }
 
   console.log('\n— a block as a page —');
   const WW = { _: 'our sessions', 1: { _: 'Salem Hall, Tuesdays & <Thursdays>', 1: 'Someone says hello.' }, 2: 'The allotment, Wednesdays.' };
