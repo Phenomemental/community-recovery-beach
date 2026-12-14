@@ -18,6 +18,12 @@
 //                                 day it last changed where the index gives one, so a search engine finds them all
 //   anything else → 405
 //
+// The read-a-block tool: the front page carries one form, a WebMCP tool by its labels alone (toolname,
+// tooldescription, toolparamdescription; Chrome's Declarative API), with no script. It is the bsp tool's read,
+// copied: block, spindle and pscale go to the wire at /.well-known/pscale-beach as a GET, exactly as the bsp
+// connector reads, so an AI in the browser gets the same answer the connector gets. Its block list is the
+// blocks a stranger may read. It reads and never writes: no write, key or lock reaches it.
+//
 // The block pages are for readers that take web pages and not data: the wire's answer is JSON, and some AI
 // readers open a page and stop at JSON. Each page is the block as the wire gives it, in HTML, and nothing more.
 //
@@ -52,6 +58,11 @@ const CSS = [
   '.blocks li{display:flex;justify-content:space-between;gap:1rem;padding:.35rem 0;border-bottom:1px solid #ece8df}',
   '.size{color:#767a80;font-variant-numeric:tabular-nums;white-space:nowrap}',
   '.blocks+p{margin-top:1rem}',
+  '.tool{margin-top:1.5rem;padding:1rem 1.1rem;border:1px solid #e3dfd5;border-radius:6px;background:#f6f4ee}',
+  '.tool p{margin:0 0 .6rem}',
+  '.tool label{display:block;margin:.6rem 0 .2rem;font-weight:600}',
+  '.tool select,.tool input{font:inherit;padding:.35rem .5rem;border:1px solid #c9c4b8;border-radius:4px;background:#fff;max-width:100%}',
+  '.tool button{margin-top:.9rem;font:inherit;padding:.4rem .9rem;border:1px solid #1d5c8a;border-radius:4px;background:#1d5c8a;color:#fff;cursor:pointer}',
   'code{font:.88em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#f0ede6;padding:.1em .3em;border-radius:3px;overflow-wrap:anywhere}',
 ].join('');
 
@@ -60,7 +71,7 @@ const CSP = [
   "default-src 'none'",
   `style-src 'sha256-${createHash('sha256').update(CSS).digest('base64')}'`,
   "base-uri 'none'",
-  "form-action 'none'",
+  "form-action 'self'",
   "frame-ancestors 'none'",
 ].join('; ');
 
@@ -179,6 +190,22 @@ ${opening != null ? `<p>${linked(opening)}</p>\n` : ''}${list}
 </section>`;
 }
 
+// The bsp tool's read, as a form any browser AI can call (WebMCP, Declarative API).
+function readTool(names) {
+  const options = names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  return `<form class="tool" method="get" action="/.well-known/pscale-beach" toolname="read_block" toolautosubmit
+ tooldescription="${esc("Read a pscale block on Community Recovery's beach, live: the same read the bsp tool makes. Choose a block; give a place to read one part of it, and a depth to choose how much of the tree comes back. Reads only.")}">
+<p>Read a block, as the bsp tool reads it.</p>
+<label for="read-block">Block</label>
+<select id="read-block" name="block" required toolparamdescription="${esc('The block to read: one of the public blocks on this beach. Start with lighthouse, the compass, which says what every other block holds.')}">${options}</select>
+<label for="read-spindle">Place (optional)</label>
+<input id="read-spindle" name="spindle" type="text" inputmode="decimal" pattern="[0-9]+(\\.[0-9]+)?\\*?" placeholder="for example 2 or 1.3" toolparamdescription="${esc('A place in the block, written as a number with at most one decimal point: 2 is part two, 1.3 is part three of part one. Leave empty for the whole block.')}">
+<label for="read-pscale">Depth (optional)</label>
+<input id="read-pscale" name="pscale" type="number" step="1" placeholder="for example 0" toolparamdescription="${esc('Optional. A whole number choosing the shape of the answer, as the bsp tool\'s pscale_attention does: empty for the place as it is stored; 0 with no place for every part\'s opening line; with a place, a number below that place\'s own to see the parts beneath it.')}">
+<button type="submit">Read</button>
+</form>`;
+}
+
 function blocks(origin, index) {
   const names = Array.isArray(index.blocks) ? index.blocks : [];
   const bytes = index.bytes && typeof index.bytes === 'object' ? index.bytes : {};
@@ -189,6 +216,7 @@ function blocks(origin, index) {
   return `<section>
 <h2>Public blocks</h2>
 <ul class="blocks">${items.join('')}</ul>
+${readTool(names)}
 <p>Each block above opens as a page. Read any block as data at <code>${esc(`https://${origin}/.well-known/pscale-beach?block=<name>`)}</code>, with <code>${esc('&spindle=<place>')}</code> for one part.</p>
 </section>`;
 }
