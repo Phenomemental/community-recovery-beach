@@ -99,9 +99,19 @@ try {
   ok(r.status === 200 && /^text\/html; charset=utf-8$/.test(r.headers['content-type']), 'GET / answers 200 text/html', { status: r.status, ct: r.headers['content-type'], error: r.error?.message });
   ok(r.headers['cache-control'] === 'no-store', 'built on every request: no-store');
   const csp = r.headers['content-security-policy'] || '';
-  ok(/default-src 'none'/.test(csp) && /form-action 'none'/.test(csp) && /frame-ancestors 'none'/.test(csp) && !/script-src/.test(csp) && !/unsafe/.test(csp), 'the policy refuses scripts, forms, frames and fetches', csp);
+  ok(/default-src 'none'/.test(csp) && /form-action 'self'/.test(csp) && /frame-ancestors 'none'/.test(csp) && !/script-src/.test(csp) && !/unsafe/.test(csp), "the policy refuses scripts, frames and fetches, and sends a form only to the beach itself", csp);
   ok(r.headers['referrer-policy'] === 'no-referrer', 'no referrer leaves the page');
-  ok(!/<script/i.test(html) && !/<form/i.test(html) && !/<(img|iframe|link|input|button)\b/i.test(html) && !/\son[a-z]+=/i.test(html), 'no script, form, image, frame, input or handler in the page');
+  ok(!/<script/i.test(html) && !/<(img|iframe|link)\b/i.test(html) && !/\son[a-z]+=/i.test(html), 'no script, image, frame or handler in the page');
+  const forms = [...html.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/g)];
+  ok(forms.length === 1, 'one form on the page: the read-a-block tool', forms.length);
+  const fa = forms[0] ? forms[0][1] : '';
+  const fbody = forms[0] ? forms[0][2] : '';
+  ok(/\bmethod="get"/.test(fa) && /\baction="\/\.well-known\/pscale-beach"/.test(fa), 'it reads by GET at the wire, as the bsp tool does', fa);
+  ok(/\btoolname="read_block"/.test(fa) && /\btooldescription="[^"]*same read the bsp tool makes[^"]*"/.test(fa) && /\btoolautosubmit\b/.test(fa), 'labelled as a WebMCP tool: toolname, tooldescription, toolautosubmit', fa);
+  const fieldNames = [...fbody.matchAll(/<(?:select|input)\b[^>]*\bname="([^"]+)"/g)].map((m) => m[1]);
+  ok(JSON.stringify(fieldNames) === JSON.stringify(['block', 'spindle', 'pscale']), "its fields are the bsp read's: block, spindle, pscale", fieldNames);
+  ok([...fbody.matchAll(/toolparamdescription="/g)].length === 3, 'each field described for the AI');
+  ok(!/\bname="(secret|new_lock|content|enc_secret|passphrase)"/.test(fbody) && !/method="post"/i.test(fa), 'no key, no content, no POST: it can only read');
   ok(/<title>Community Recovery&#39;s beach<\/title>/.test(html) && /<h1>Community Recovery&#39;s beach<\/h1>/.test(html), "titled Community Recovery's beach");
   ok(/<h1>[^<]*<\/h1>\s*<p>It belongs to <a href="https:\/\/www\.communityrecovery\.life">www\.communityrecovery\.life<\/a>\.<\/p>/.test(html), 'the first line: it belongs to www.communityrecovery.life, linked');
 
@@ -124,6 +134,12 @@ try {
   ok(JSON.stringify(index.blocks) === JSON.stringify(['days:ada', 'index:keeper', 'lighthouse', 'passport:keeper', 'where-and-when']), 'gate down: the index lists every block', index.blocks);
   const listed = [...html.matchAll(/<li><a href="([^"]+)">([^<]+)<\/a><span class="size">([^<]*)<\/span><\/li>/g)].map((m) => ({ href: unesc(m[1]), name: unesc(m[2]), size: m[3] }));
   ok(JSON.stringify(listed.map((l) => l.name)) === JSON.stringify(index.blocks), 'the page lists exactly the blocks the index lists, in its order', listed.map((l) => l.name));
+  const opts = [...html.matchAll(/<option value="([^"]+)">/g)].map((m) => unesc(m[1]));
+  ok(JSON.stringify(opts) === JSON.stringify(index.blocks), "the tool offers exactly the blocks a stranger's index lists", opts);
+  const viaTool = await read({ block: 'lighthouse', spindle: '2', pscale: '-1' });
+  ok(viaTool.status === 200 && viaTool.body != null, 'what the form sends (block, spindle, pscale) the wire answers, as it answers the bsp tool', viaTool.status);
+  const whole = await read({ block: 'lighthouse', spindle: '', pscale: '' });
+  ok(whole.status === 200 && whole.body && whole.body._ === LIGHT._, 'the form sent with its optional fields empty reads the whole block', whole.status);
   ok(listed.every((l) => l.size === `${Number(index.bytes[l.name]).toLocaleString('en-GB')} bytes`), 'each with the size the index gives it', listed);
   ok(listed.every((l) => l.href === `https://${ORIGIN}/block/${l.name}`), 'each linked to its own page', listed.map((l) => l.href));
   ok(html.includes(`Read any block as data at <code>https://${ORIGIN}/.well-known/pscale-beach?block=&lt;name&gt;</code>, with <code>&amp;spindle=&lt;place&gt;</code> for one part.`), 'the one line on reading any block as data');
