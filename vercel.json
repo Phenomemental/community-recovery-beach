@@ -8,6 +8,10 @@
     {
       "source": "/.well-known/pscale-beach",
       "destination": "/api/pscale-beach"
+    },
+    {
+      "source": "/",
+      "destination": "/api/front"
     }
   ],
   "headers": [

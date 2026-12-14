@@ -14,6 +14,9 @@ pscale-beach/
 │   ├── pscale-beach.js          — the /.well-known/pscale-beach endpoint
 │   ├── floor.js                 — pure floor-invariant helpers, shared by the
 │   │                               handler and the one-shot scripts
+│   ├── front.js                 — the front door at /: a plain page built on each
+│   │                               request from the lighthouse and the index, as a
+│   │                               stranger reads them (no part of the wire)
 │   ├── turn.js                  — /api/turn, a TURN pass for live games from the
 │   │                               owner's own Cloudflare key (no part of the wire)
 │   ├── night-readers.js         — /api/night-readers, the owner's daily look at who
@@ -56,7 +59,8 @@ pscale-beach/
 │                                   tombstone (the keeper's logged redaction),
 │                                   copy-world (a place moved behind a gate),
 │                                   a file-backed local beach for offline work
-├── vercel.json                  — rewrites for /.well-known/... and /w/:world/...
+├── robots.txt                   — allows every reader, names the front
+├── vercel.json                  — rewrites for /.well-known/..., /w/:world/... and /
 ├── package.json                 — Node ESM, single dep (@upstash/redis)
 └── .env.example                 — env-var template
 ```
@@ -108,7 +112,7 @@ curl https://your-vercel-url.vercel.app/.well-known/pscale-beach
 # → {"_":"URL surface at pscale-beach-xyz.vercel.app...", "origin":"...", "blocks":[]}
 ```
 
-(The root `/` of your deployment will show 404 — expected. The handler only answers at `/.well-known/pscale-beach`.)
+(The root `/` answers the front door, [api/front.js](api/front.js): a plain HTML page built on each request from the beach's own `lighthouse`, every entry in its own words, and the blocks the index lists with their sizes, read from the handler as a stranger with no key reads the wire, so behind the members' gate it shows only what the keepers mark beyond. No script, no form, nothing that writes. Its title and owner line are set at the top of the file. `npm run smoke:front` proves it offline.)
 
 ### Env vars
 

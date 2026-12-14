@@ -1,0 +1,181 @@
+#!/usr/bin/env node
+// smoke-front.mjs — the front door (api/front.js), offline: the REAL handler over a folder-backed store, the page
+// called as Vercel calls it.
+//
+//   node scripts/smoke-front.mjs
+//
+// Proves: GET / answers one plain HTML page under a policy that refuses every script, form, frame and fetch; its
+// title and first line; every word of the lighthouse as it stands, escaped, each entry beside the place that reads
+// it back through the wire; every block the index lists with its stored size, each linked to its read; the one
+// line on reading any block; the page writes no block and no latch; behind the members' gate it shows exactly what
+// a stranger's index shows, and the lighthouse only where the keepers mark it beyond; anything but GET or HEAD is
+// refused; a store that cannot be read gives 503 and no words of any block. And /robots.txt allows every reader and
+// names the front; vercel.json routes / to the page.
+
+import { promises as fs, readFileSync } from 'node:fs';
+import os from 'node:os';
+import { join } from 'node:path';
+import { FileRedis } from './file-redis.mjs';
+
+const ORIGIN = 'front.test';
+process.env.KV_REST_API_URL ||= 'https://local.invalid';
+process.env.KV_REST_API_TOKEN ||= 'local';
+process.env.BEACH_ORIGIN = ORIGIN;
+process.env.BEACH_GATE = 'members';
+process.env.BEACH_GATE_SECRET = 'front-gate-secret';
+process.env.BEACH_KEEPERS = 'keeper';
+
+const { default: beach, __setRedis } = await import('../api/pscale-beach.js');
+const { default: front } = await import('../api/front.js');
+
+// The store, with every call it hears written down, so the page can be held to reading.
+const dir = await fs.mkdtemp(join(os.tmpdir(), 'front-'));
+const heard = [];
+function recording(store) {
+  return new Proxy(store, {
+    get(t, prop) {
+      const v = t[prop];
+      if (typeof v !== 'function') return v;
+      if (prop === 'pipeline') {
+        return () => {
+          const p = v.call(t);
+          return new Proxy(p, { get(pt, pp) { const pv = pt[pp]; if (typeof pv !== 'function') return pv; return (...a) => { if (pp !== 'exec') heard.push([pp, a[0]]); return pv.apply(pt, a); }; } });
+        };
+      }
+      return (...a) => { heard.push([prop, a[0]]); return v.apply(t, a); };
+    },
+  });
+}
+__setRedis(recording(new FileRedis(dir)));
+
+let fails = 0;
+const ok = (c, m, detail) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (!c && detail !== undefined ? '  ← ' + JSON.stringify(detail).slice(0, 300) : '')); if (!c) fails++; };
+
+function call(handler, { method = 'GET', query = {}, body, headers = {} } = {}) {
+  return new Promise((done) => {
+    const out = { status: 200, headers: {}, body: null };
+    const res = {
+      statusCode: 200,
+      setHeader(k, v) { out.headers[k.toLowerCase()] = v; return res; },
+      status(n) { out.status = n; res.statusCode = n; return res; },
+      json(b) { out.status = res.statusCode; out.body = b; done(out); return res; },
+      end(b) { out.status = res.statusCode; out.body = b ?? null; done(out); return res; },
+    };
+    Promise.resolve(handler({ method, query, body, headers: { host: ORIGIN, ...headers }, url: '/' }, res)).catch((e) => { out.error = e; done(out); });
+  });
+}
+const write = (block, b) => call(beach, { method: 'POST', query: { block }, body: b });
+const read = (query, headers) => call(beach, { query, headers });
+
+const UNESC = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
+const text = (html) => String(html).replace(/<\/?a\b[^>]*>/g, '').replace(/<[^>]*>/g, ' ').replace(/&(amp|lt|gt|quot|#39);/g, (m) => UNESC[m]).replace(/\s+/g, ' ');
+const unesc = (s) => s.replace(/&(amp|lt|gt|quot|#39);/g, (m) => UNESC[m]);
+function strings(node, out = []) {
+  if (typeof node === 'string') out.push(node);
+  else if (node && typeof node === 'object') for (const v of Object.values(node)) strings(v, out);
+  return out;
+}
+
+const LIGHT = {
+  _: 'The compass of <this> place & its "friends" — start at https://example.org/start.',
+  1: { _: 'ONE, the first neighbourhood', 1: 'constitution — our words', 2: 'agreement — the form' },
+  2: { _: 'TWO <script>alert(1)</script>', 1: { _: 'deeper', 1: 'deepest — at the bottom' } },
+  9: { _: 'Lighthouse metadata.', 1: 'v1', 2: '2026-11-24' },
+};
+
+try {
+  console.log('\n— a beach with its blocks, the gate not yet up —');
+  ok((await write('passport:keeper', { spindle: '', content: { _: 'KEEPER' }, new_lock: 'K1' })).status === 200, 'the keeper founds their passport');
+  ok((await write('lighthouse', { spindle: '', content: LIGHT, new_lock: 'K1' })).status === 200, 'the lighthouse');
+  ok((await write('where-and-when', { spindle: '', content: { _: 'our sessions' }, new_lock: 'K1' })).status === 200, 'where-and-when');
+  ok((await write('days:ada', { spindle: '', content: { _: 'a private day' }, new_lock: 'A1' })).status === 200, "ada's days");
+  ok((await write('index:keeper', { spindle: '', new_lock: 'K1', content: { _: "the keepers' index",
+    1: { _: 'lighthouse', 5: 'beyond' }, 2: { _: 'where-and-when', 5: 'beyond' }, 3: { _: 'passport:keeper', 5: 'beach' } } })).status === 200, "the keeper's index");
+
+  let index = (await read({})).body;
+  heard.length = 0;
+  let r = await call(front);
+  const html = String(r.body || '');
+  ok(r.status === 200 && /^text\/html; charset=utf-8$/.test(r.headers['content-type']), 'GET / answers 200 text/html', { status: r.status, ct: r.headers['content-type'], error: r.error?.message });
+  ok(r.headers['cache-control'] === 'no-store', 'built on every request: no-store');
+  const csp = r.headers['content-security-policy'] || '';
+  ok(/default-src 'none'/.test(csp) && /form-action 'none'/.test(csp) && /frame-ancestors 'none'/.test(csp) && !/script-src/.test(csp) && !/unsafe/.test(csp), 'the policy refuses scripts, forms, frames and fetches', csp);
+  ok(r.headers['referrer-policy'] === 'no-referrer', 'no referrer leaves the page');
+  ok(!/<script/i.test(html) && !/<form/i.test(html) && !/<(img|iframe|link|input|button)\b/i.test(html) && !/\son[a-z]+=/i.test(html), 'no script, form, image, frame, input or handler in the page');
+  ok(/<title>Community Recovery&#39;s beach<\/title>/.test(html) && /<h1>Community Recovery&#39;s beach<\/h1>/.test(html), "titled Community Recovery's beach");
+  ok(/<h1>[^<]*<\/h1>\s*<p>It belongs to <a href="https:\/\/www\.communityrecovery\.life">www\.communityrecovery\.life<\/a>\.<\/p>/.test(html), 'the first line: it belongs to www.communityrecovery.life, linked');
+
+  const words = text(html);
+  const missing = strings(LIGHT).filter((s) => !words.includes(s));
+  ok(missing.length === 0, 'every word of the lighthouse stands on the page as it stands in the block', missing);
+  ok(!html.includes('<script>alert(1)</script>') && html.includes('TWO &lt;script&gt;alert(1)&lt;/script&gt;'), "the lighthouse's words are escaped, never markup");
+  ok(html.includes('<a href="https://example.org/start">https://example.org/start</a>.'), 'a web address in its words is linked, the full stop after it left as words');
+
+  const pairs = [...html.matchAll(/<li><span class="at">([^<]+)<\/span><div><p>(.*?)<\/p>/g)].map((m) => [m[1], unesc(m[2].replace(/<[^>]*>/g, ''))]);
+  ok(pairs.length === 9, 'nine entries, each beside its place', pairs.map((p) => p[0]));
+  let backs = 0;
+  for (const [at, said] of pairs) {
+    const back = (await read({ block: 'lighthouse', spindle: at })).body;
+    const backWords = typeof back === 'string' ? back : back && typeof back === 'object' ? back._ : null;
+    if (backWords === said) backs++; else ok(false, `the place ${at} reads back its own entry`, { at, said, back });
+  }
+  ok(backs === pairs.length && pairs.some(([at]) => at === '2.11'), 'every place shown reads its own entry back through the wire (?spindle=<place>), three deep included');
+
+  ok(JSON.stringify(index.blocks) === JSON.stringify(['days:ada', 'index:keeper', 'lighthouse', 'passport:keeper', 'where-and-when']), 'gate down: the index lists every block', index.blocks);
+  const listed = [...html.matchAll(/<li><a href="([^"]+)">([^<]+)<\/a><span class="size">([^<]*)<\/span><\/li>/g)].map((m) => ({ href: unesc(m[1]), name: unesc(m[2]), size: m[3] }));
+  ok(JSON.stringify(listed.map((l) => l.name)) === JSON.stringify(index.blocks), 'the page lists exactly the blocks the index lists, in its order', listed.map((l) => l.name));
+  ok(listed.every((l) => l.size === `${Number(index.bytes[l.name]).toLocaleString('en-GB')} bytes`), 'each with the size the index gives it', listed);
+  ok(listed.every((l) => l.href === `https://${ORIGIN}/.well-known/pscale-beach?block=${l.name}`), 'each linked to its read', listed.map((l) => l.href));
+  ok(html.includes(`Read any block at <code>https://${ORIGIN}/.well-known/pscale-beach?block=&lt;name&gt;</code>, with <code>&amp;spindle=&lt;place&gt;</code> for one part.`), 'the one line on reading any block');
+  const writes = heard.filter(([op, key]) => /^(set|del|hdel|incr|expire)$/.test(op) || (op === 'hset' && !String(key).endsWith(':sizes')));
+  ok(writes.length === 0, 'the page writes nothing: no block, no latch, no stamp (the index weighs its sizes, as every read of it does)', writes);
+
+  console.log('\n— the gate comes up: the page shows what a stranger is shown —');
+  ok((await write('settings', { spindle: '', content: { _: 'the beach settings' }, new_lock: 'OP' })).status === 200, 'settings latched at its root');
+  index = (await read({})).body;
+  ok(JSON.stringify(index.blocks) === JSON.stringify(['lighthouse', 'where-and-when']), "a stranger's index: what the keepers mark beyond", index.blocks);
+  r = await call(front);
+  const gated = String(r.body || '');
+  const gatedNames = [...gated.matchAll(/<li><a href="[^"]+">([^<]+)<\/a>/g)].map((m) => unesc(m[1]));
+  ok(r.status === 200 && JSON.stringify(gatedNames) === JSON.stringify(index.blocks), 'the page lists the beyond blocks and no others', gatedNames);
+  ok(!gated.includes('days:ada') && !gated.includes('index:keeper') && !gated.includes('passport:keeper') && !gated.includes('a private day'), 'nothing a stranger is refused reaches the page');
+  ok(strings(LIGHT).every((s) => text(gated).includes(s)), 'the lighthouse, marked beyond, is shown whole');
+  const member = (await write('passport:keeper', { secret: 'K1' })).body?.pass;
+  r = await call(front, { headers: { authorization: `Bearer ${member}` } });
+  ok(typeof member === 'string' && !String(r.body).includes('days:ada'), "a member's pass sent to the page changes nothing: it always asks as a stranger");
+
+  console.log('\n— the lighthouse not marked beyond —');
+  ok((await write('index:keeper', { spindle: '1', content: { _: 'lighthouse', 5: 'beach' }, secret: 'K1' }, )).status === 401, 'a stranger cannot write the index (the gate is up)');
+  ok((await call(beach, { method: 'POST', query: { block: 'index:keeper' }, body: { spindle: '1', content: { _: 'lighthouse', 5: 'beach' }, secret: 'K1' }, headers: { authorization: `Bearer ${member}` } })).status === 200, 'the keeper marks the lighthouse beach-only');
+  r = await call(front);
+  ok(r.status === 200 && !String(r.body).includes('The compass') && !String(r.body).includes('ONE, the first neighbourhood') && String(r.body).includes('where-and-when'), 'no compass on the page; the blocks still listed');
+
+  console.log('\n— anything but reading —');
+  for (const method of ['POST', 'PUT', 'DELETE', 'OPTIONS']) {
+    r = await call(front, { method, body: { block: 'marks', content: 'x' } });
+    if (r.status !== 405 || r.headers.allow !== 'GET, HEAD') ok(false, `${method} refused`, r);
+  }
+  ok(true, 'POST, PUT, DELETE and OPTIONS answer 405, Allow: GET, HEAD');
+  r = await call(front, { method: 'HEAD' });
+  ok(r.status === 200 && r.body == null && r.headers['content-type'] === 'text/html; charset=utf-8', 'HEAD answers the headers alone');
+
+  console.log('\n— a store that cannot be read —');
+  const broken = new Proxy({}, { get: () => async () => { throw new Error('the store is down'); } });
+  __setRedis(broken);
+  const quiet = console.error; console.error = () => {};
+  r = await call(front);
+  console.error = quiet;
+  ok(r.status === 503 && /could not be read just now/.test(String(r.body)) && !String(r.body).includes('ONE') && r.headers['content-type'] === 'text/html; charset=utf-8', '503, a plain page, no words of any block', { status: r.status });
+
+  console.log('\n— the route and robots.txt —');
+  const vercel = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+  ok(vercel.rewrites.some((w) => w.source === '/' && w.destination === '/api/front'), 'vercel.json rewrites / to /api/front');
+  const robots = readFileSync(new URL('../robots.txt', import.meta.url), 'utf8');
+  ok(/^User-agent: \*$/m.test(robots) && /^Allow: \/$/m.test(robots) && !/^Disallow:/m.test(robots), 'robots.txt allows every reader everywhere');
+  ok(robots.includes('https://beach.communityrecovery.life/'), 'robots.txt names the front');
+} finally {
+  await fs.rm(dir, { recursive: true, force: true });
+}
+
+console.log(fails ? `\n${fails} FAILED\n` : '\nall ok\n');
+process.exit(fails ? 1 : 0);

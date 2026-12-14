@@ -58,6 +58,7 @@ Above the wire-frozen kernel, everything in this repo is forkable per operator:
 ```
 pscale-beach/
 ├── api/pscale-beach.js          — the handler (wire-frozen)
+├── api/front.js                 — the front door at / (a plain page from the lighthouse and the index, read as a stranger reads the wire; no part of the wire)
 ├── api/turn.js                  — the TURN pass for live games (operator's Cloudflare key; no part of the wire)
 ├── api/night-readers.js         — the owner's daily look at who read the beach all night (the host's own counts, one line to the owner's room; no part of the wire)
 ├── api/letterboxes.js           — the letterboxes' daily backstop (THE LETTERBOX in the handler: a stranger's one sealed letter behind the members' gate; every letter gone forty days after it came; no part of the wire)
@@ -68,7 +69,8 @@ pscale-beach/
 │   └── templates/               — operator-presence + beach-surface scaffolds
 ├── init/seed-beach.js           — env-driven init wizard
 ├── button/                      — the beach button (static; served at /button/)
-├── vercel.json                  — Vercel rewrite for /.well-known/...
+├── robots.txt                   — allows every reader, names the front
+├── vercel.json                  — Vercel rewrites for /.well-known/... and /
 ├── package.json                 — Node ESM, single dep (@upstash/redis)
 ├── .env.example                 — env-var template (clearly sectioned: handler vs init)
 └── README.md                    — Option A (Claude Code paste) + Option B (manual)
