@@ -13,6 +13,9 @@
 //               → 200 text/html   one block as a page: its opening line and every entry beside the place that
 //                                 reads it, the same words the wire gives a stranger, with a link to that read
 //               → 404 text/html   no block a stranger may read by that name (absent, gated or not a name)
+//   GET|HEAD /sitemap.xml  (vercel.json rewrites it to /api/front?sitemap=1)
+//               → 200 application/xml   the front page and every block page a stranger may read, each with the
+//                                 day it last changed where the index gives one, so a search engine finds them all
 //   anything else → 405
 //
 // The block pages are for readers that take web pages and not data: the wire's answer is JSON, and some AI
@@ -202,6 +205,17 @@ ${words}
 <p><a href="https://${esc(origin)}/">Back to the beach’s front page</a></p>`;
 }
 
+function sitemap(origin, index) {
+  const names = Array.isArray(index.blocks) ? index.blocks.filter((n) => NAME_RE.test(n)) : [];
+  const touched = index.touched && typeof index.touched === 'object' ? index.touched : {};
+  const day = (iso) => (typeof iso === 'string' && /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10) : null);
+  const days = names.map((n) => day(touched[n])).filter(Boolean).sort();
+  const url = (loc, d) => `<url><loc>${esc(loc)}</loc>${d ? `<lastmod>${d}</lastmod>` : ''}</url>`;
+  const urls = [url(`https://${origin}/`, days.length ? days[days.length - 1] : null)]
+    .concat(names.map((n) => url(pageUrl(origin, n), day(touched[n]))));
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
+}
+
 function send(res, method, status, html) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -222,6 +236,24 @@ export default async function handler(req, res) {
     return res.end('This page is read only.\n');
   }
   const host = String((req.headers && req.headers.host) || '');
+  if (req.query && req.query.sitemap != null) {
+    try {
+      const index = await ask(host, {});
+      if (index.status !== 200 || !index.body || !Array.isArray(index.body.blocks)) throw new Error(`the index answered ${index.status}`);
+      const xml = sitemap(String(index.body.origin || host), index.body);
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      return res.end(method === 'HEAD' ? undefined : xml);
+    } catch (e) {
+      console.error('[front] the sitemap could not be built:', e?.stack || e);
+      res.statusCode = 503;
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.end('The sitemap could not be built just now.\n');
+    }
+  }
   const asked = req.query && typeof req.query.block === 'string' ? req.query.block : null;
   if (asked != null) {
     const notFound = () => send(res, method, 404, page('<p>There is no block a visitor can read by that name. <a href="/">The beach’s front page</a> lists every one.</p>', `Not found — ${TITLE}`));
