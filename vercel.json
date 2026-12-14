@@ -16,6 +16,10 @@
     {
       "source": "/block/:name",
       "destination": "/api/front?block=:name"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/front?sitemap=1"
     }
   ],
   "headers": [

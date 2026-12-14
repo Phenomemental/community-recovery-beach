@@ -157,6 +157,15 @@ try {
   r = await call(front, { query: { block: '../etc' } });
   ok(r.status === 404, 'a name that is not a name: 404');
 
+  console.log('\n— the sitemap —');
+  r = await call(front, { query: { sitemap: '1' } });
+  const sm = String(r.body || '');
+  const locs = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => unesc(m[1]));
+  const idx = (await read({})).body;
+  ok(r.status === 200 && /^application\/xml/.test(r.headers['content-type']) && sm.startsWith('<?xml'), 'GET /sitemap.xml answers 200 application/xml', { status: r.status });
+  ok(locs[0] === `https://${ORIGIN}/` && JSON.stringify(locs.slice(1)) === JSON.stringify(idx.blocks.map((n) => `https://${ORIGIN}/block/${n}`)), 'the front page, then every block page the index lists', locs);
+  ok(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/.test(sm), 'with the day each last changed');
+
   console.log('\n— the gate comes up: the page shows what a stranger is shown —');
   ok((await write('settings', { spindle: '', content: { _: 'the beach settings' }, new_lock: 'OP' })).status === 200, 'settings latched at its root');
   index = (await read({})).body;
@@ -171,6 +180,8 @@ try {
   ok(r.status === 404 && !String(r.body).includes('a private day'), "behind the gate a block a stranger is refused has no page: 404, and none of its words");
   r = await call(front, { query: { block: 'where-and-when' } });
   ok(r.status === 200 && text(String(r.body)).includes('Someone says hello.'), 'a block marked beyond still opens as a page');
+  r = await call(front, { query: { sitemap: '1' } });
+  ok(r.status === 200 && !String(r.body).includes('days:ada') && String(r.body).includes('/block/where-and-when'), "behind the gate the sitemap names only what a stranger may read");
   const member = (await write('passport:keeper', { secret: 'K1' })).body?.pass;
   r = await call(front, { headers: { authorization: `Bearer ${member}` } });
   ok(typeof member === 'string' && !String(r.body).includes('days:ada'), "a member's pass sent to the page changes nothing: it always asks as a stranger");
@@ -202,9 +213,11 @@ try {
   const vercel = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
   ok(vercel.rewrites.some((w) => w.source === '/' && w.destination === '/api/front'), 'vercel.json rewrites / to /api/front');
   ok(vercel.rewrites.some((w) => w.source === '/block/:name' && w.destination === '/api/front?block=:name'), 'vercel.json rewrites /block/<name> to the block page');
+  ok(vercel.rewrites.some((w) => w.source === '/sitemap.xml' && w.destination === '/api/front?sitemap=1'), 'vercel.json rewrites /sitemap.xml to the sitemap');
   const robots = readFileSync(new URL('../robots.txt', import.meta.url), 'utf8');
   ok(/^User-agent: \*$/m.test(robots) && /^Allow: \/$/m.test(robots) && !/^Disallow:/m.test(robots), 'robots.txt allows every reader everywhere');
   ok(robots.includes('https://beach.communityrecovery.life/'), 'robots.txt names the front');
+  ok(/^Sitemap: https:\/\/beach\.communityrecovery\.life\/sitemap\.xml$/m.test(robots), 'robots.txt names the sitemap');
 } finally {
   await fs.rm(dir, { recursive: true, force: true });
 }

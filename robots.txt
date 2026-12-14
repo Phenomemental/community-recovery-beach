@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 # The front: https://beach.communityrecovery.life/
+Sitemap: https://beach.communityrecovery.life/sitemap.xml
