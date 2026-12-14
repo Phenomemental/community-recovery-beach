@@ -22,7 +22,10 @@
 // tooldescription, toolparamdescription; Chrome's Declarative API), with no script. It is the bsp tool's read,
 // copied: block, spindle and pscale go to the wire at /.well-known/pscale-beach as a GET, exactly as the bsp
 // connector reads, so an AI in the browser gets the same answer the connector gets. Its block list is the
-// blocks a stranger may read. It reads and never writes: no write, key or lock reaches it.
+// blocks a stranger may read. It reads and never writes: no write, key or lock reaches it. Beside it the page loads
+// one script of its own, /read-block.js, which registers the same read as bsp_read for browser AIs that call only
+// tools registered from script (the Imperative API); the page's policy lets in that origin's scripts and fetches
+// and nothing from anywhere else.
 //
 // The block pages are for readers that take web pages and not data: the wire's answer is JSON, and some AI
 // readers open a page and stop at JSON. Each page is the block as the wire gives it, in HTML, and nothing more.
@@ -69,6 +72,8 @@ const CSS = [
 // The page's whole policy: its own inline style, and nothing else, from anywhere.
 const CSP = [
   "default-src 'none'",
+  "script-src 'self'",
+  "connect-src 'self'",
   `style-src 'sha256-${createHash('sha256').update(CSS).digest('base64')}'`,
   "base-uri 'none'",
   "form-action 'self'",
@@ -173,6 +178,7 @@ function page(body, title = TITLE, heading = TITLE) {
 <p>It belongs to <a href="${esc(HOME)}">${esc(HOME.replace(/^https:\/\//, ''))}</a>.</p>
 ${body}
 </main>
+${body.includes('class="tool"') ? '<script src="/read-block.js" defer></script>\n' : ''}
 </body>
 </html>
 `;
