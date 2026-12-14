@@ -12,6 +12,10 @@
     {
       "source": "/",
       "destination": "/api/front"
+    },
+    {
+      "source": "/block/:name",
+      "destination": "/api/front?block=:name"
     }
   ],
   "headers": [

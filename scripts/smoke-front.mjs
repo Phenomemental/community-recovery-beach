@@ -125,10 +125,37 @@ try {
   const listed = [...html.matchAll(/<li><a href="([^"]+)">([^<]+)<\/a><span class="size">([^<]*)<\/span><\/li>/g)].map((m) => ({ href: unesc(m[1]), name: unesc(m[2]), size: m[3] }));
   ok(JSON.stringify(listed.map((l) => l.name)) === JSON.stringify(index.blocks), 'the page lists exactly the blocks the index lists, in its order', listed.map((l) => l.name));
   ok(listed.every((l) => l.size === `${Number(index.bytes[l.name]).toLocaleString('en-GB')} bytes`), 'each with the size the index gives it', listed);
-  ok(listed.every((l) => l.href === `https://${ORIGIN}/.well-known/pscale-beach?block=${l.name}`), 'each linked to its read', listed.map((l) => l.href));
-  ok(html.includes(`Read any block at <code>https://${ORIGIN}/.well-known/pscale-beach?block=&lt;name&gt;</code>, with <code>&amp;spindle=&lt;place&gt;</code> for one part.`), 'the one line on reading any block');
+  ok(listed.every((l) => l.href === `https://${ORIGIN}/block/${l.name}`), 'each linked to its own page', listed.map((l) => l.href));
+  ok(html.includes(`Read any block as data at <code>https://${ORIGIN}/.well-known/pscale-beach?block=&lt;name&gt;</code>, with <code>&amp;spindle=&lt;place&gt;</code> for one part.`), 'the one line on reading any block as data');
   const writes = heard.filter(([op, key]) => /^(set|del|hdel|incr|expire)$/.test(op) || (op === 'hset' && !String(key).endsWith(':sizes')));
   ok(writes.length === 0, 'the page writes nothing: no block, no latch, no stamp (the index weighs its sizes, as every read of it does)', writes);
+
+  console.log('\n— a block as a page —');
+  const WW = { _: 'our sessions', 1: { _: 'Salem Hall, Tuesdays & <Thursdays>', 1: 'Someone says hello.' }, 2: 'The allotment, Wednesdays.' };
+  ok((await write('where-and-when', { spindle: '', content: WW, secret: 'K1', confirm: true })).status === 200, 'where-and-when given entries');
+  heard.length = 0;
+  r = await call(front, { query: { block: 'where-and-when' } });
+  const bp = String(r.body || '');
+  ok(r.status === 200 && r.headers['content-type'] === 'text/html; charset=utf-8' && r.headers['content-security-policy'] === csp, 'GET /block/where-and-when answers 200 text/html under the same policy', { status: r.status });
+  ok(/<title>where-and-when — Community Recovery&#39;s beach<\/title>/.test(bp) && /<h1>where-and-when<\/h1>/.test(bp), 'titled with the block name');
+  ok(strings(WW).every((w) => text(bp).includes(w)), 'every word of the block stands on its page', strings(WW).filter((w) => !text(bp).includes(w)));
+  ok(bp.includes('Salem Hall, Tuesdays &amp; &lt;Thursdays&gt;'), 'its words escaped, never markup');
+  const bpairs = [...bp.matchAll(/<li><span class="at">([^<]+)<\/span><div><p>(.*?)<\/p>/g)].map((m) => [m[1], unesc(m[2].replace(/<[^>]*>/g, ''))]);
+  let bbacks = 0;
+  for (const [at, said] of bpairs) {
+    const back = (await read({ block: 'where-and-when', spindle: at })).body;
+    const backWords = typeof back === 'string' ? back : back && typeof back === 'object' ? back._ : null;
+    if (backWords === said) bbacks++;
+  }
+  ok(bpairs.length === 3 && bbacks === 3, 'each entry beside the place that reads it back through the wire', bpairs);
+  ok(bp.includes(`href="https://${ORIGIN}/.well-known/pscale-beach?block=where-and-when"`), 'linked to its read as data');
+  ok(!/<script/i.test(bp) && !/<form/i.test(bp), 'no script, no form');
+  const bwrites = heard.filter(([op, key]) => /^(set|del|hdel|incr|expire)$/.test(op) || (op === 'hset' && !String(key).endsWith(':sizes')));
+  ok(bwrites.length === 0, 'the block page writes nothing', bwrites);
+  r = await call(front, { query: { block: 'no-such-block' } });
+  ok(r.status === 404 && /no block a visitor can read/.test(String(r.body)), 'an absent block: 404, a plain page');
+  r = await call(front, { query: { block: '../etc' } });
+  ok(r.status === 404, 'a name that is not a name: 404');
 
   console.log('\n— the gate comes up: the page shows what a stranger is shown —');
   ok((await write('settings', { spindle: '', content: { _: 'the beach settings' }, new_lock: 'OP' })).status === 200, 'settings latched at its root');
@@ -140,6 +167,10 @@ try {
   ok(r.status === 200 && JSON.stringify(gatedNames) === JSON.stringify(index.blocks), 'the page lists the beyond blocks and no others', gatedNames);
   ok(!gated.includes('days:ada') && !gated.includes('index:keeper') && !gated.includes('passport:keeper') && !gated.includes('a private day'), 'nothing a stranger is refused reaches the page');
   ok(strings(LIGHT).every((s) => text(gated).includes(s)), 'the lighthouse, marked beyond, is shown whole');
+  r = await call(front, { query: { block: 'days:ada' } });
+  ok(r.status === 404 && !String(r.body).includes('a private day'), "behind the gate a block a stranger is refused has no page: 404, and none of its words");
+  r = await call(front, { query: { block: 'where-and-when' } });
+  ok(r.status === 200 && text(String(r.body)).includes('Someone says hello.'), 'a block marked beyond still opens as a page');
   const member = (await write('passport:keeper', { secret: 'K1' })).body?.pass;
   r = await call(front, { headers: { authorization: `Bearer ${member}` } });
   ok(typeof member === 'string' && !String(r.body).includes('days:ada'), "a member's pass sent to the page changes nothing: it always asks as a stranger");
@@ -170,6 +201,7 @@ try {
   console.log('\n— the route and robots.txt —');
   const vercel = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
   ok(vercel.rewrites.some((w) => w.source === '/' && w.destination === '/api/front'), 'vercel.json rewrites / to /api/front');
+  ok(vercel.rewrites.some((w) => w.source === '/block/:name' && w.destination === '/api/front?block=:name'), 'vercel.json rewrites /block/<name> to the block page');
   const robots = readFileSync(new URL('../robots.txt', import.meta.url), 'utf8');
   ok(/^User-agent: \*$/m.test(robots) && /^Allow: \/$/m.test(robots) && !/^Disallow:/m.test(robots), 'robots.txt allows every reader everywhere');
   ok(robots.includes('https://beach.communityrecovery.life/'), 'robots.txt names the front');
