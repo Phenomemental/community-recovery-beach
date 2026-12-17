@@ -102,7 +102,7 @@ try {
   r = await question('When do you meet?', member);
   ok(r.status === 503 && asked.length === 0, 'no shell on the beach: 503, Claude never asked', r);
   ok((await write('function:lero-helper', { spindle: '', new_lock: 'K1', content: { _: 'HOW THE HELPER ANSWERS', 1: 'SAFETY FIRST: Samaritans on 116 123.' } }, member)).status === 200, 'the law, function:lero-helper');
-  ok((await write('shell:lero-helper', { spindle: '', new_lock: 'K1', content: { _: 'the helper\'s shell', 3: { _: 'the manifest', 1: 'function:lero-helper', 2: 'where-and-when', 3: { _: 'more papers', 1: 'spine:constitution' } }, 4: 'colour:leadership' } }, member)).status === 200, 'the shell: its manifest and who may ask');
+  ok((await write('shell:lero-helper', { spindle: '', new_lock: 'K1', content: { _: 'the helper\'s shell', 3: { _: 'the manifest', 1: 'function:lero-helper', 2: 'where-and-when', 3: { _: 'more papers', 1: 'spine:constitution' } }, 4: 'colour:leadership', 5: { _: 'places', 1: 'suggest: Leave a suggestion' } } }, member)).status === 200, 'the shell: its manifest, who may ask, the places');
   ok(JSON.stringify(ask.holdersOf({ 1: { 1: { 1: { _: 'bo' } } }, 2: { 1: { 1: { _: 'ada' }, 9: { _: 'more', 1: { _: 'cara' } } } } })) === JSON.stringify(['ada', 'cara']), 'the holders of the newest turn, more beneath');
   ok(JSON.stringify(ask.namesOf({ 1: 'a', 2: { _: 'x', 1: 'b', 2: 'c' }, 3: 'd' })) === JSON.stringify(['a', 'b', 'c', 'd']), 'the manifest read in slot order, a slot of slots beneath');
 
@@ -116,6 +116,8 @@ try {
   ok(sys.includes('function:lero-helper') && sys.includes('1: SAFETY FIRST: Samaritans on 116 123.'), 'the law from the shell, its line with its address');
   ok(sys.includes('<paper name="where-and-when">') && sys.includes('1: Salem Hall, Tuesday and Thursday socials') && sys.includes('<paper name="spine:constitution">') && sys.includes('1: Members choose the Leadership Team.'), 'the papers the manifest names, the one beneath too, each line with its address');
   ok(!sys.includes("a private day of Ada's"), "nobody's days among the papers");
+  ok(sys.includes("THE APP'S PLACES") && sys.includes('1: suggest: Leave a suggestion'), "the app's places from the shell, to link to");
+  ok(p.system[2] && p.system[2].text === 'THE PERSON ASKING signs in as ada.' && !p.system[2].cache_control, 'who is asking, after the cached papers');
   ok(p.system && p.system[1] && p.system[1].cache_control && p.system[1].cache_control.type === 'ephemeral', 'the papers are cached between questions');
   ok(p.model === 'claude-opus-5-5' && p.output_config?.effort === 'low' && p.fallbacks === 'default', 'Opus 5.5, low effort, a fallback on refusal', { model: p.model, oc: p.output_config, f: p.fallbacks });
   ok(JSON.stringify(p.messages) === JSON.stringify([{ role: 'user', content: 'When do you meet?' }]), 'one question, one message');
