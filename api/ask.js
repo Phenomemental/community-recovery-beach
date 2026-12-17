@@ -11,6 +11,9 @@
 //                         with its address, a sealed line carried as nothing.
 //   shell:lero-helper 4   who may ask: a colour (colour:leadership), and only a holder of a copy of its newest
 //                         turn is answered. Nothing named there, any member with a pass.
+//   shell:lero-helper 5   the app's places the answer may link to, 'page: what it is called', each written in
+//                         an answer as [what it is called](app:page), which the app turns into a button there.
+// The window also names who is asking, by the name their pass carries, so the law can fit the answer to them.
 // The leaders change what it answers from, and how, by writing those blocks; no change here.
 //
 //   POST /api/ask  {question, history?}  → 200 { answer }                 Claude's answer, in plain words
@@ -174,7 +177,8 @@ export async function door(req) {
     total += text.length;
     parts.push(`<paper name="${name}">\n${text}\n</paper>`);
   }
-  return { who, lawName, law, papers: parts.join('\n\n') };
+  const places = shell['5'] && typeof shell['5'] === 'object' ? linesOf(shell['5']).join('\n') : '';
+  return { who, lawName, law, places, papers: parts.join('\n\n') };
 }
 
 // ── Today's count, so the owner's credits have a ceiling ──
@@ -260,7 +264,8 @@ export default async function handler(req, res) {
 
   const system = [
     { type: 'text', text: `THE LAW you answer by, ${shell.lawName}, each line with its address:\n\n${shell.law}` },
-    { type: 'text', text: `THE PAPERS you answer from, each named, each line with its address:\n\n${shell.papers || '(no papers could be read just now: say so, and answer only from the safety routes in the law)'}`, cache_control: { type: 'ephemeral' } },
+    { type: 'text', text: `THE PAPERS you answer from, each named, each line with its address:\n\n${shell.papers || '(no papers could be read just now: say so, and answer only from the safety routes in the law)'}${shell.places ? `\n\nTHE APP'S PLACES you may link to (shell:lero-helper 5):\n\n${shell.places}` : ''}`, cache_control: { type: 'ephemeral' } },
+    { type: 'text', text: `THE PERSON ASKING signs in as ${member}.` },
   ];
 
   try {
