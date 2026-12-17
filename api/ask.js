@@ -16,7 +16,8 @@
 //                         turn is answered. Nothing named there, any member with a pass.
 //   shell:lero-helper 5   the app's places the answer may link to, 'page: what it is called', each written in
 //                         an answer as [what it is called](app:page), which the app turns into a button there.
-//   shell:lero-helper 6   the readings the app sends with each question (policies, constitution): the app opens
+//   shell:lero-helper 6   what the app sends with each question (policies, constitution; threads, suggestions,
+//                         learning: the sealed things only the asker's phone opens): the app opens
 //                         them on the asker's phone, as its own pages do, and sends one line a part, how many of
 //                         its lines the asker has answered and where the team is, as that page shows it to them.
 //                         The mind reads them only when a question needs them, with the tool my_readings. The
@@ -56,7 +57,7 @@ export const SHELL = 'shell:lero-helper';
 export function londonNow(d = new Date()) {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).format(d);
 }
-const READ_MAX = 24000, LINE_MAX = 200, QUESTION_MAX = 2000, TURNS_MAX = 12, MINE_MAX = 16000, STEPS_MAX = 8;
+const READ_MAX = 24000, LINE_MAX = 200, QUESTION_MAX = 2000, TURNS_MAX = 12, MINE_MAX = 24000, STEPS_MAX = 8;
 
 // ── Settings as pasted ──
 export function cleaned(value) {
@@ -238,7 +239,7 @@ export function mineOf(value) {
   let out = '';
   for (const v of value) {
     if (typeof v !== 'string' || !v.trim()) continue;
-    const line = v.replace(/[\r\n]+/g, ' ').trim().slice(0, 300);
+    const line = v.replace(/[\r\n]+/g, ' ').trim().slice(0, 600);
     if (out.length + line.length + 1 > MINE_MAX) break;
     out += (out ? '\n' : '') + line;
   }
@@ -330,12 +331,12 @@ export default async function handler(req, res) {
   const system = [
     { type: 'text', text: `THE LAW you answer by, ${shell.lawName}, each line with its address:\n\n${shell.law}` },
     { type: 'text', text: `THE MAP of the papers you answer from (shell:lero-helper 3): each paper's opening line and each top position's first line, with its address; ▸ marks more beneath. Walk only what the question needs with the tool read, as deep as it takes.\n\n${shell.map || '(no papers could be read just now: say so, and answer only from the safety routes in the law)'}${shell.places ? `\n\nTHE APP'S PLACES you may link to (shell:lero-helper 5):\n\n${shell.places}` : ''}`, cache_control: { type: 'ephemeral' } },
-    { type: 'text', text: `NOW: ${londonNow()} in the UK (London time). Count days from here: what is before now has happened, what is after it is still to come.\n\nTHE PERSON ASKING signs in as ${member}. ${mine ? 'Their app sent their readings and where the team is with this question: the tool my_readings gives them.' : 'Their app sent no readings with this question.'}` },
+    { type: 'text', text: `NOW: ${londonNow()} in the UK (London time). Count days from here: what is before now has happened, what is after it is still to come.\n\nTHE PERSON ASKING signs in as ${member}. ${mine ? 'Their app sent what it opened for them with this question (their readings, and where the shell names them our threads, suggestions and course interest): the tool my_readings gives them.' : 'Their app sent no readings with this question.'}` },
   ];
   const tools = [
     { name: 'read', description: 'Read one spindle of a paper named on the map, as the person asking: every line beneath that address, each with its address. Omit spindle for the whole paper only when it is small; otherwise walk the address the question needs (e.g. 2, then 21).',
       input_schema: { type: 'object', properties: { block: shell.names.length ? { type: 'string', enum: shell.names } : { type: 'string' }, spindle: { type: 'string', description: 'the address, digits from the paper\'s root, e.g. 21' } }, required: ['block'] } },
-    { name: 'my_readings', description: "The person asking's own readings of our policies and constitution, one line a part (how many of its lines they have read), with where the team is on that part as their app shows it to them (shell:lero-helper 6).",
+    { name: 'my_readings', description: "What the person asking's own app opened on their phone and sent with this question, one plain line each, every line opening with its family (shell:lero-helper 6): policies and constitution (how many lines of each part they have read, and where the team is on it); threads (each action agreed at our meetings, whose it is, and where it stands); suggestions (what has been left for the Leadership Team and what was said back); learning (who is interested in which course or would like to learn something, and whether a leader has talked with them). Only what their own app shows them.",
       input_schema: { type: 'object', properties: {} } },
   ];
 
