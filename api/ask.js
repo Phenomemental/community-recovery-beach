@@ -43,6 +43,11 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import beach from './pscale-beach.js';
 
 export const SHELL = 'shell:lero-helper';
+// Today, as the asker's clock in the UK reads it, given fresh on every question (Matthew, 17 December 2026: "Why on
+// earth can the helper not see today's date?"): a model knows no date of its own.
+export function londonNow(d = new Date()) {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).format(d);
+}
 const PER_PAPER = 120000, ALL_PAPERS = 320000, QUESTION_MAX = 2000, TURNS_MAX = 12;
 
 // ── Settings as pasted ──
@@ -265,7 +270,7 @@ export default async function handler(req, res) {
   const system = [
     { type: 'text', text: `THE LAW you answer by, ${shell.lawName}, each line with its address:\n\n${shell.law}` },
     { type: 'text', text: `THE PAPERS you answer from, each named, each line with its address:\n\n${shell.papers || '(no papers could be read just now: say so, and answer only from the safety routes in the law)'}${shell.places ? `\n\nTHE APP'S PLACES you may link to (shell:lero-helper 5):\n\n${shell.places}` : ''}`, cache_control: { type: 'ephemeral' } },
-    { type: 'text', text: `THE PERSON ASKING signs in as ${member}.` },
+    { type: 'text', text: `NOW: ${londonNow()} in the UK (London time). Count days from here: what is before now has happened, what is after it is still to come.\n\nTHE PERSON ASKING signs in as ${member}.` },
   ];
 
   try {
