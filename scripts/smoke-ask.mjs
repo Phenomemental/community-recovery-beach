@@ -137,6 +137,7 @@ try {
   r = await question('Where am I with the policies?', member, { mine: ['policies 11 Safeguarding: I have read 3 of 5 lines', 'policies 12 Data\nprotection: I have read 0 of 4 lines', 42, 'x'.repeat(500)] });
   const second = asked[asked.length - 1], back = second.messages[second.messages.length - 1].content, said = second.messages[second.messages.length - 2];
   ok(r.status === 200 && r.body.answer === 'You have read 3 of 5 in Safeguarding.' && step === 2, 'it walks, then answers', r);
+  ok(JSON.stringify(r.body.walked) === JSON.stringify(['where-and-when 1', 'my_readings', 'now:ada 0']) && r.body.read > 0, 'what it walked, by address, comes back with the answer', r.body);
   ok(said.role === 'assistant' && said.content[0].type === 'thinking', 'its own turn passed back unchanged, thinking and all');
   ok(back[0].tool_use_id === 't1' && back[0].content.startsWith('1: Salem Hall'), 'read: the one spindle, as the asker, with its address', back[0]);
   ok(back[1].content.includes('policies 11 Safeguarding: I have read 3 of 5 lines') && back[1].content.includes('policies 12 Data protection') && !back[1].content.includes('x'.repeat(301)), 'my_readings: the lines the app sent, each cut short', back[1]);

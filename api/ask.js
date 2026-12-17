@@ -341,7 +341,8 @@ export default async function handler(req, res) {
 
   try {
     const messages = conversation(question, body && body.history);
-    let msg = null;
+    let msg = null, read = 0;
+    const walked = [];
     for (let step = 0; step < STEPS_MAX; step++) {
       msg = await claude(key).beta.messages.create({
         model: cleaned(process.env.ASK_MODEL) || 'claude-opus-5-5',
@@ -362,6 +363,8 @@ export default async function handler(req, res) {
         const text = b.name === 'read' ? await readAt(req, shell.names, String(input.block || ''), input.spindle)
           : b.name === 'my_readings' ? (mine || 'Their app sent no readings with this question.')
           : 'No such tool.';
+        walked.push(b.name === 'read' ? `${input.block} ${String(input.spindle || '').replace(/[^0-9]/g, '') || '0'}` : b.name);
+        read += text.length;
         results.push({ type: 'tool_result', tool_use_id: b.id, content: text });
       }
       messages.push({ role: 'user', content: results });
@@ -371,7 +374,8 @@ export default async function handler(req, res) {
     }
     const answer = (msg.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
     if (!answer) return res.status(502).json({ error: 'the helper had no words just now: try again' });
-    return res.status(200).json({ answer });
+    // what it walked, by address, and how much it read: shown to the asker's own app, never kept
+    return res.status(200).json({ answer, walked, read });
   } catch (e) {
     return res.status(502).json({ error: 'the helper could not answer just now: try again shortly' });
   }
