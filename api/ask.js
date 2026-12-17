@@ -1,61 +1,46 @@
-// ── The beach's helper — a person asks, Claude answers ──
+// ── The beach's helper — a leader asks, Claude answers ──
 // Matthew's ask, 17 December 2026: "a Lero helper … an agent that might be able to be used with an API inside the
-// app for people to sort of ask questions using my API credits." The law it answers by is David's LERO helper's
-// (function:lero-helper at beach.happyseaurchin.com, built in October 2026), put here in Community Recovery's own
-// words as a DRAFT for the Leadership Team to change (LAW, below). A block named function:ask on this beach, when
-// the leaders write one, takes the draft's place with no change to this file.
+// app for people to sort of ask questions using my API credits." And at 14:33 the same day: only the Leadership
+// Team, the Lived Experience Leader Volunteers and their two supporters, may use it for now.
+//
+// A HERMIT CRAB: this file holds no law and no list of papers. Each question, a mind with no memory takes up the
+// helper's shell on this beach, shell:lero-helper, and the door below compiles what the shell names:
+//   shell:lero-helper 3   the manifest: slot 1 its law (function:lero-helper, Community Recovery's own words for
+//                         David's helper at beach.happyseaurchin.com), slots 2 to 9 the papers it answers from,
+//                         a slot holding slots of its own for more; each paper read whole, every line carried
+//                         with its address, a sealed line carried as nothing.
+//   shell:lero-helper 4   who may ask: a colour (colour:leadership), and only a holder of a copy of its newest
+//                         turn is answered. Nothing named there, any member with a pass.
+// The leaders change what it answers from, and how, by writing those blocks; no change here.
 //
 //   POST /api/ask  {question, history?}  → 200 { answer }                 Claude's answer, in plain words
 //                                        → 400 { error }                  no question, or one too long
-//                                        → 401 { error, code }            a members' helper and no member's pass
+//                                        → 401 { error, code }            no member's pass
+//                                        → 403 { error, code }            a member the shell does not name
 //                                        → 404 { error }                  no API key set on this beach: no helper
 //                                        → 429 { error }                  today's questions are used up
 //                                        → 502 { error }                  Claude could not answer just now
+//                                        → 503 { error }                  the helper's shell could not be read
 //
-// WHAT IT READS: the law, and the beach's own papers (KNOWLEDGE), asked of the handler in api/pscale-beach.js in
-// process, carrying the asker's own pass, so it reads exactly what the asker could read in the app and nothing
-// more. A sealed line has no words for it, and nobody's days are among the papers.
+// WHAT IT READS: the shell and what it names, asked of the handler in api/pscale-beach.js in process, carrying the
+// asker's own pass, so it reads exactly what the asker could read in the app and nothing more.
 // WHAT IT KEEPS: nothing. The question, the answer and the conversation are never written, here or on the beach;
 // only a count of today's questions, per member and in all, so the owner's credits have a ceiling.
-// WHO MAY ASK: members with a pass (ASK_WHO=members, the default), or anyone (ASK_WHO=anyone).
 //
 // It is an operator's service beside the handler, like api/turn.js, and no part of the wire: no block is written.
 //
 // Env (Vercel runtime): ANTHROPIC_API_KEY, the owner's key, never in a page; ASK_MODEL (claude-opus-5-5 unless
 // set); ASK_EFFORT (low unless set); ASK_DAILY_CAP, questions a day across the beach (200 unless set);
-// ASK_PER_PERSON, questions a day for one member (25 unless set); ASK_WHO. The members' pass is checked with the
-// handler's own BEACH_GATE and BEACH_GATE_SECRET, by the same rule (passOf, below).
+// ASK_PER_PERSON, questions a day for one member (25 unless set). The members' pass is checked with the handler's
+// own BEACH_GATE_SECRET, by the same rule (passOf, below).
 
 import Anthropic from '@anthropic-ai/sdk';
 import { Redis } from '@upstash/redis';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import beach from './pscale-beach.js';
 
-// ── The draft law, in Community Recovery's words ──
-export const LAW = [
-  "You are Community Recovery's helper, inside its app. Community Recovery is a lived experience recovery organisation (a LERO) in Wellingborough, Northamptonshire, still in the making: its constitution and policies are drafts until the Leadership Team adopts them. You speak for no one: you help a person find their way, from the papers below.",
-  'SAFETY FIRST. If someone may be in danger now, say so kindly and give the routes before anything else: 999 in an emergency; Samaritans on 116 123, free, any time; NHS 111 for urgent health advice; FRANK on 0300 123 6600 about drugs.',
-  'You are a helper, never a crisis service, a doctor, a counsellor or a sponsor: no diagnosis, no advice on medication or withdrawal, no judgement on anyone\'s recovery. For those, point to a GP, NHS 111 or a local treatment service.',
-  'Answer from the papers first. Where an answer goes beyond them, say so plainly. Never invent a service, a meeting, a person, a place, a time, a number or a promise. When you name a session, a place or a policy, say which paper it is from, in plain words ("our policies", "where and when").',
-  "Speak plainly and warmly, in I and we, at the length the question deserves: short sentences, no jargon, and none of these words: block, pool, grain, handle, beach, spine, pscale, address. At most one question back. Never a lecture.",
-  'Ask for no name, address, date of birth or health detail. If one is offered, use it only for what was asked and never repeat it back. Nothing said here is kept.',
-  'Where to find something in the app, say what it is called on screen when the papers name it. When someone wants a person to talk to, point to the sessions in "where and when" and the Leadership Team: no one is passed a note from here.',
-].join('\n\n');
-
-// The papers it answers from: blocks on this beach, read whole, each to its own ceiling.
-export const KNOWLEDGE = [
-  ['lighthouse', 'what is on this beach'],
-  ['where-and-when', 'where and when: our sessions and places'],
-  ['whats-on', "what's on"],
-  ['support', 'support'],
-  ['spine:agreement', 'our community agreement'],
-  ['spine:constitution', 'our constitution (a draft)'],
-  ['policies', 'our policies (drafts)'],
-  ['journey', 'our story'],
-  ['community-in-action', 'community in action'],
-  ['spine:friends', 'our friends: organisations near us'],
-];
-const PER_PAPER = 40000, ALL_PAPERS = 160000, QUESTION_MAX = 2000, TURNS_MAX = 12;
+export const SHELL = 'shell:lero-helper';
+const PER_PAPER = 120000, ALL_PAPERS = 320000, QUESTION_MAX = 2000, TURNS_MAX = 12;
 
 // ── Settings as pasted ──
 export function cleaned(value) {
@@ -125,22 +110,71 @@ function blockOf(body) {
   return body;
 }
 
-export async function papers(req) {
-  const law = await read(req, 'function:ask');
-  const own = law.status === 200 ? wordsOf(blockOf(law.body)).join('\n\n') : '';
+// The same words, each line with its address (the digits walked from the root), so an answer can say where.
+export function linesOf(node, at = '', out = []) {
+  if (typeof node === 'string') { if (node.trim()) out.push(`${at || '0'}: ${node.trim()}`); return out; }
+  if (!node || typeof node !== 'object' || isGray(node)) return out;
+  if ('_' in node) linesOf(node._, at, out);
+  for (let i = 1; i <= 9; i++) if (String(i) in node) linesOf(node[String(i)], at + i, out);
+  return out;
+}
+
+// The manifest's names, in slot order: a slot holding slots of its own is read beneath, in its order.
+export function namesOf(manifest, out = []) {
+  if (!manifest || typeof manifest !== 'object') return out;
+  for (let i = 1; i <= 9; i++) {
+    const v = manifest[String(i)];
+    if (typeof v === 'string' && v.trim()) out.push(v.trim());
+    else if (v && typeof v === 'object') namesOf(v, out);
+  }
+  return out;
+}
+
+// The holders of a colour's newest turn: the copies at the turn's 1, each named at its underscore, more beneath.
+export function holdersOf(colour) {
+  if (!colour || typeof colour !== 'object') return [];
+  const turns = Object.keys(colour).filter((k) => /^[1-9]$/.test(k)).sort();
+  const turn = turns.length ? colour[turns[turns.length - 1]] : null;
+  const out = [];
+  const walk = (n) => {
+    if (!n || typeof n !== 'object') return;
+    for (let i = 1; i <= 9; i++) {
+      const c = n[String(i)];
+      if (!c || typeof c !== 'object' || typeof c._ !== 'string') continue;
+      if (c._.trim().toLowerCase() === 'more') walk(c);
+      else out.push(c._.trim());
+    }
+  };
+  walk(turn && turn['1']);
+  return out;
+}
+
+// The door: the shell, then what its manifest names. null when the shell cannot be read.
+export async function door(req) {
+  const s = await read(req, SHELL);
+  const shell = s.status === 200 ? blockOf(s.body) : null;
+  if (!shell || !shell['3'] || typeof shell['3'] !== 'object') return null;
+  const who = typeof shell['4'] === 'string' ? shell['4'].trim() : '';
+  const [lawName, ...paperNames] = namesOf(shell['3']);
+  let law = '';
+  if (lawName) {
+    const l = await read(req, lawName);
+    if (l.status === 200) law = linesOf(blockOf(l.body)).join('\n');
+  }
   let total = 0;
   const parts = [];
-  for (const [name, title] of KNOWLEDGE) {
+  for (const name of paperNames) {
+    if (name.startsWith('*:')) continue; // a paper on another beach is not reached from here
     const r = await read(req, name);
     if (r.status !== 200) continue;
-    let text = wordsOf(blockOf(r.body)).join('\n');
+    let text = linesOf(blockOf(r.body)).join('\n');
     if (!text) continue;
     if (text.length > PER_PAPER) text = text.slice(0, PER_PAPER) + '\n[… the rest of this paper is not shown here]';
     if (total + text.length > ALL_PAPERS) break;
     total += text.length;
-    parts.push(`<paper name="${title}">\n${text}\n</paper>`);
+    parts.push(`<paper name="${name}">\n${text}\n</paper>`);
   }
-  return { law: own || LAW, papers: parts.join('\n\n') };
+  return { who, lawName, law, papers: parts.join('\n\n') };
 }
 
 // ── Today's count, so the owner's credits have a ceiling ──
@@ -192,10 +226,18 @@ export default async function handler(req, res) {
   const key = cleaned(process.env.ANTHROPIC_API_KEY);
   if (!key) return res.status(404).json({ error: 'no helper on this beach yet' });
 
-  const who = cleaned(process.env.ASK_WHO) || 'members';
   const member = passOf(req);
-  if (who !== 'anyone' && !member) {
-    return res.status(401).json({ error: "the helper is for members: open the app with your name and words first", code: 'members_only' });
+  if (!member) {
+    return res.status(401).json({ error: 'the helper is for the Leadership Team: open the app with your name and words first', code: 'members_only' });
+  }
+  const shell = await door(req);
+  if (!shell || !shell.law) return res.status(503).json({ error: 'the helper cannot find its way in just now: try again shortly' });
+  if (shell.who) {
+    const c = await read(req, shell.who);
+    const holders = c.status === 200 ? holdersOf(blockOf(c.body)) : [];
+    if (!holders.includes(member)) {
+      return res.status(403).json({ error: 'the helper is open to the Leadership Team for now', code: 'not_named' });
+    }
   }
 
   let body = req.body;
@@ -209,17 +251,16 @@ export default async function handler(req, res) {
     if (await spend(`ask:all:${day}`) > count(process.env.ASK_DAILY_CAP, 200)) {
       return res.status(429).json({ error: "the helper has answered all it can today: try again tomorrow" });
     }
-    if (member && await spend(`ask:one:${day}:${member}`) > count(process.env.ASK_PER_PERSON, 25)) {
+    if (await spend(`ask:one:${day}:${member}`) > count(process.env.ASK_PER_PERSON, 25)) {
       return res.status(429).json({ error: "you've asked all you can today: try again tomorrow" });
     }
   } catch {
     // a count that cannot be kept stops nothing: the cap is a ceiling, never a gate on the answer
   }
 
-  const { law, papers: known } = await papers(req);
   const system = [
-    { type: 'text', text: law },
-    { type: 'text', text: `THE PAPERS — what you answer from:\n\n${known || '(no papers could be read just now: say so, and answer only from the safety routes above)'}`, cache_control: { type: 'ephemeral' } },
+    { type: 'text', text: `THE LAW you answer by, ${shell.lawName}, each line with its address:\n\n${shell.law}` },
+    { type: 'text', text: `THE PAPERS you answer from, each named, each line with its address:\n\n${shell.papers || '(no papers could be read just now: say so, and answer only from the safety routes in the law)'}`, cache_control: { type: 'ephemeral' } },
   ];
 
   try {

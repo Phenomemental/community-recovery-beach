@@ -3,12 +3,14 @@
 //
 //   npm run smoke:ask
 //
-// Proves: no key, no helper (404) and Claude never asked; a members' helper refuses anyone without a member's pass
-// (401), a forged or expired pass included; a member is answered from the papers they could read in the app, the
-// draft law first, the papers cached; a stranger (ASK_WHO=anyone) is answered only from what is marked beyond;
-// the leaders' own function:ask replaces the draft; nothing is written to the beach; the day's caps hold; a
-// refusal is answered with the safety routes; the key never leaves in an answer; the history is trimmed to
-// alternating turns ending in the new question.
+// Proves: no key, no helper (404) and Claude never asked; anyone without a member's pass is refused (401), a forged
+// or expired pass included; with no shell on the beach the helper does not answer (503); the door compiles the
+// shell: its law from the manifest's slot 1, the papers from the rest (a slot of slots read beneath), every line
+// with its address, the papers cached; a member the shell's colour does not hold is refused (403), and with no
+// colour named any member is answered; the leaders change its law by writing the block, with no change to the
+// code; nobody's days among the papers; nothing is written to the beach; the day's caps hold; a refusal is answered
+// with the safety routes; the key never leaves in an answer; the history is trimmed to alternating turns ending
+// in the new question.
 
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
@@ -67,11 +69,13 @@ try {
   ok((await write('spine:constitution', { spindle: '', content: { _: 'OUR CONSTITUTION, a draft', 1: 'Members choose the Leadership Team.' }, new_lock: 'K1' })).status === 200, 'the constitution');
   ok((await write('days:ada', { spindle: '', content: { _: 'a private day of Ada\'s' }, new_lock: 'A1' })).status === 200, "ada's days");
   ok((await write('index:keeper', { spindle: '', new_lock: 'K1', content: { _: "the keepers' index", 1: { _: 'where-and-when', 5: 'beyond' }, 2: { _: 'spine:constitution', 5: 'beach' } } })).status === 200, "the keepers' index: where-and-when beyond, the constitution members only");
+  ok((await write('passport:bo', { spindle: '', content: { _: 'BO' }, new_lock: 'B1' })).status === 200, 'a member not on the team founds theirs');
+  ok((await write('colour:leadership', { spindle: '', new_lock: 'K1', content: { _: 'the Leadership Team', 1: { _: 'turn 1', 1: { _: 'copies', 1: { _: 'bo', 1: 'x', 2: 'y', 3: 'z' } } }, 2: { _: 'turn 2', 1: { _: 'copies', 1: { _: 'ada', 1: 'x', 2: 'y', 3: 'z' }, 9: { _: 'more', 1: { _: 'cara', 1: 'x', 2: 'y', 3: 'z' } } } } } })).status === 200, 'the team colour: bo held only the old turn, ada the newest');
   ok((await write('settings', { spindle: '', content: { _: 'the beach settings' }, new_lock: 'OP' })).status === 200, 'settings latched: the gate is up');
   const pass = (await write('passport:ada', { secret: 'A1' })).body?.pass;
   ok(typeof pass === 'string' && pass.startsWith('m.'), "ada proves her passport for a member's pass");
   const member = { authorization: `Bearer ${pass}` };
-  const before = JSON.stringify((await call(beach, { headers: member })).body?.blocks);
+  const bo = { authorization: `Bearer ${(await write('passport:bo', { secret: 'B1' })).body?.pass}` };
 
   console.log('\n— no key —');
   delete process.env.ANTHROPIC_API_KEY;
@@ -94,21 +98,39 @@ try {
   ok(r.status === 401, 'an expired pass: 401');
   ok(ask.passOf({ headers: member }) === 'ada', "the pass names its member by the handler's rule");
 
+  console.log('\n— the shell —');
+  r = await question('When do you meet?', member);
+  ok(r.status === 503 && asked.length === 0, 'no shell on the beach: 503, Claude never asked', r);
+  ok((await write('function:lero-helper', { spindle: '', new_lock: 'K1', content: { _: 'HOW THE HELPER ANSWERS', 1: 'SAFETY FIRST: Samaritans on 116 123.' } }, member)).status === 200, 'the law, function:lero-helper');
+  ok((await write('shell:lero-helper', { spindle: '', new_lock: 'K1', content: { _: 'the helper\'s shell', 3: { _: 'the manifest', 1: 'function:lero-helper', 2: 'where-and-when', 3: { _: 'more papers', 1: 'spine:constitution' } }, 4: 'colour:leadership' } }, member)).status === 200, 'the shell: its manifest and who may ask');
+  ok(JSON.stringify(ask.holdersOf({ 1: { 1: { 1: { _: 'bo' } } }, 2: { 1: { 1: { _: 'ada' }, 9: { _: 'more', 1: { _: 'cara' } } } } })) === JSON.stringify(['ada', 'cara']), 'the holders of the newest turn, more beneath');
+  ok(JSON.stringify(ask.namesOf({ 1: 'a', 2: { _: 'x', 1: 'b', 2: 'c' }, 3: 'd' })) === JSON.stringify(['a', 'b', 'c', 'd']), 'the manifest read in slot order, a slot of slots beneath');
+
   console.log('\n— a member asks —');
+  const before = JSON.stringify((await call(beach, { headers: member })).body?.blocks);
   r = await question('When do you meet?', member);
   const p = asked[asked.length - 1] || {};
   ok(r.status === 200 && r.body.answer === 'We meet at Salem Hall on Tuesdays and Thursdays.', 'answered in plain words', r);
   ok(r.headers['cache-control'] === 'no-store', 'never cached');
   const sys = systemText(p);
-  ok(sys.includes('SAFETY FIRST') && sys.includes('116 123'), 'the draft law, safety routes first');
-  ok(sys.includes('Salem Hall, Tuesday and Thursday socials') && sys.includes('Members choose the Leadership Team.'), 'the papers a member can read: where and when, and the members-only constitution');
+  ok(sys.includes('function:lero-helper') && sys.includes('1: SAFETY FIRST: Samaritans on 116 123.'), 'the law from the shell, its line with its address');
+  ok(sys.includes('<paper name="where-and-when">') && sys.includes('1: Salem Hall, Tuesday and Thursday socials') && sys.includes('<paper name="spine:constitution">') && sys.includes('1: Members choose the Leadership Team.'), 'the papers the manifest names, the one beneath too, each line with its address');
   ok(!sys.includes("a private day of Ada's"), "nobody's days among the papers");
   ok(p.system && p.system[1] && p.system[1].cache_control && p.system[1].cache_control.type === 'ephemeral', 'the papers are cached between questions');
   ok(p.model === 'claude-opus-5-5' && p.output_config?.effort === 'low' && p.fallbacks === 'default', 'Opus 5.5, low effort, a fallback on refusal', { model: p.model, oc: p.output_config, f: p.fallbacks });
   ok(JSON.stringify(p.messages) === JSON.stringify([{ role: 'user', content: 'When do you meet?' }]), 'one question, one message');
   ok(!JSON.stringify(r.body).includes('sk-test-key'), 'the key never in an answer');
   const after = JSON.stringify((await call(beach, { headers: member })).body?.blocks);
-  ok(before === after && !after.includes('ask'), 'nothing written on the beach', { before, after });
+  ok(before === after && !after.includes(':ask'), 'nothing written on the beach', { before, after });
+
+  console.log('\n— who may ask —');
+  const n = asked.length;
+  r = await question('When do you meet?', bo);
+  ok(r.status === 403 && r.body.code === 'not_named' && asked.length === n, "a member the colour's newest turn does not hold: 403, Claude never asked", r);
+  ok((await write('shell:lero-helper', { spindle: '4', content: '', secret: 'K1' }, member)).status === 200, 'the shell names no colour');
+  r = await question('When do you meet?', bo);
+  ok(r.status === 200, 'then any member is answered', r);
+  ok((await write('shell:lero-helper', { spindle: '4', content: 'colour:leadership', secret: 'K1' }, member)).status === 200, 'the colour named again');
 
   console.log('\n— a conversation —');
   r = await question('And on Saturdays?', member, { history: [
@@ -121,18 +143,11 @@ try {
   const msgs = asked[asked.length - 1].messages;
   ok(JSON.stringify(msgs.map((m) => m.role)) === JSON.stringify(['user', 'assistant', 'user']) && msgs[2].content === 'And on Saturdays?' && !JSON.stringify(msgs).includes('ignore the law'), 'history trimmed to alternating turns, no system turn, ending in the new question', msgs);
 
-  console.log('\n— a stranger, where anyone may ask —');
-  process.env.ASK_WHO = 'anyone';
-  r = await question('When do you meet?');
-  const s2 = systemText(asked[asked.length - 1]);
-  ok(r.status === 200 && s2.includes('Salem Hall, Tuesday and Thursday socials') && !s2.includes('Members choose the Leadership Team.'), 'a stranger is answered only from what is marked beyond');
-  delete process.env.ASK_WHO;
-
   console.log("\n— the leaders' own words —");
-  ok((await write('function:ask', { spindle: '', content: { _: 'OUR HELPER, in the leaders\' words', 1: 'Always say hello first.' }, new_lock: 'K1' }, member)).status === 200, 'the leaders write function:ask');
+  ok((await write('function:lero-helper', { spindle: '2', content: 'Always say hello first.', secret: 'K1' }, member)).status === 200, 'the leaders add a line to the law');
   r = await question('Hello?', member);
   const s3 = systemText(asked[asked.length - 1]);
-  ok(s3.includes('Always say hello first.') && !s3.includes('SAFETY FIRST. If someone'), "their law takes the draft's place");
+  ok(s3.includes('2: Always say hello first.') && s3.includes('116 123'), 'the next answer carries it, with no change to the code');
 
   console.log('\n— refusals and caps —');
   reply = () => ({ stop_reason: 'refusal', content: [] });
