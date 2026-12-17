@@ -117,7 +117,7 @@ try {
   ok(sys.includes('<paper name="where-and-when">') && sys.includes('1: Salem Hall, Tuesday and Thursday socials') && sys.includes('<paper name="spine:constitution">') && sys.includes('1: Members choose the Leadership Team.'), 'the papers the manifest names, the one beneath too, each line with its address');
   ok(!sys.includes("a private day of Ada's"), "nobody's days among the papers");
   ok(sys.includes("THE APP'S PLACES") && sys.includes('1: suggest: Leave a suggestion'), "the app's places from the shell, to link to");
-  ok(p.system[2] && p.system[2].text.endsWith('THE PERSON ASKING signs in as ada.') && !p.system[2].cache_control, 'who is asking, after the cached papers');
+  ok(p.system[2] && p.system[2].text.includes('THE PERSON ASKING signs in as ada.') && p.system[2].text.endsWith('their app sent none with this question.') && !p.system[2].cache_control, 'who is asking, after the cached papers, and no readings when the app sent none');
   ok(p.system[2].text.startsWith('NOW: ' + ask.londonNow().slice(0, 12)) && /20\d\d/.test(p.system[2].text), "today's date and time in London, fresh each question", p.system[2].text);
   ok(ask.londonNow(new Date('2026-12-17T15:20:00Z')) === 'Thursday, 17 December 2026 at 3:20 pm', 'the date read as a person says it', ask.londonNow(new Date('2026-12-17T15:20:00Z')));
   ok(p.system && p.system[1] && p.system[1].cache_control && p.system[1].cache_control.type === 'ephemeral', 'the papers are cached between questions');
@@ -126,6 +126,13 @@ try {
   ok(!JSON.stringify(r.body).includes('sk-test-key'), 'the key never in an answer');
   const after = JSON.stringify((await call(beach, { headers: member })).body?.blocks);
   ok(before === after && !after.includes(':ask'), 'nothing written on the beach', { before, after });
+
+  console.log('\n— their own readings —');
+  r = await question('Where am I with the policies?', member, { mine: ['policies 11 Safeguarding: 3 of 5 lines read', 'policies 12 Data\nprotection: 0 of 4 lines read', 42, 'x'.repeat(500)] });
+  const t2 = asked[asked.length - 1].system[2].text;
+  ok(r.status === 200 && t2.includes('THEIR OWN READINGS, sent by their app') && t2.includes('policies 11 Safeguarding: 3 of 5 lines read') && t2.includes('policies 12 Data protection: 0 of 4 lines read'), "the asker's own readings, as their app sent them, in the window", t2);
+  ok(!t2.includes('x'.repeat(301)) && !asked[asked.length - 1].system[1].text.includes('Safeguarding: 3 of 5'), 'each line cut short; never among the cached papers');
+  ok(ask.mineOf('not a list') === '' && ask.mineOf(Array(100).fill('y'.repeat(290))).length <= 12000, 'only a list is read, and only so much of it');
 
   console.log('\n— who may ask —');
   const n = asked.length;
