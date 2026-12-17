@@ -13,6 +13,9 @@
 //                         turn is answered. Nothing named there, any member with a pass.
 //   shell:lero-helper 5   the app's places the answer may link to, 'page: what it is called', each written in
 //                         an answer as [what it is called](app:page), which the app turns into a button there.
+//   shell:lero-helper 6   the asker's own readings the app sends with each question (policies, constitution): the
+//                         app opens them on the asker's phone, as its own pages do, and sends one line a part, how
+//                         many of its lines they have answered. The server holds no key to them and keeps nothing.
 // The window also names who is asking, by the name their pass carries, so the law can fit the answer to them.
 // The leaders change what it answers from, and how, by writing those blocks; no change here.
 //
@@ -48,7 +51,7 @@ export const SHELL = 'shell:lero-helper';
 export function londonNow(d = new Date()) {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).format(d);
 }
-const PER_PAPER = 120000, ALL_PAPERS = 320000, QUESTION_MAX = 2000, TURNS_MAX = 12;
+const PER_PAPER = 120000, ALL_PAPERS = 320000, QUESTION_MAX = 2000, TURNS_MAX = 12, MINE_MAX = 12000;
 
 // ── Settings as pasted ──
 export function cleaned(value) {
@@ -186,6 +189,19 @@ export async function door(req) {
   return { who, lawName, law, places, papers: parts.join('\n\n') };
 }
 
+// The asker's own readings, as their app sent them: plain lines, each cut short, all of it at most MINE_MAX.
+export function mineOf(value) {
+  if (!Array.isArray(value)) return '';
+  let out = '';
+  for (const v of value) {
+    if (typeof v !== 'string' || !v.trim()) continue;
+    const line = v.replace(/[\r\n]+/g, ' ').trim().slice(0, 300);
+    if (out.length + line.length + 1 > MINE_MAX) break;
+    out += (out ? '\n' : '') + line;
+  }
+  return out;
+}
+
 // ── Today's count, so the owner's credits have a ceiling ──
 let store = null;
 function counter() {
@@ -267,10 +283,11 @@ export default async function handler(req, res) {
     // a count that cannot be kept stops nothing: the cap is a ceiling, never a gate on the answer
   }
 
+  const mine = mineOf(body && body.mine);
   const system = [
     { type: 'text', text: `THE LAW you answer by, ${shell.lawName}, each line with its address:\n\n${shell.law}` },
     { type: 'text', text: `THE PAPERS you answer from, each named, each line with its address:\n\n${shell.papers || '(no papers could be read just now: say so, and answer only from the safety routes in the law)'}${shell.places ? `\n\nTHE APP'S PLACES you may link to (shell:lero-helper 5):\n\n${shell.places}` : ''}`, cache_control: { type: 'ephemeral' } },
-    { type: 'text', text: `NOW: ${londonNow()} in the UK (London time). Count days from here: what is before now has happened, what is after it is still to come.\n\nTHE PERSON ASKING signs in as ${member}.` },
+    { type: 'text', text: `NOW: ${londonNow()} in the UK (London time). Count days from here: what is before now has happened, what is after it is still to come.\n\nTHE PERSON ASKING signs in as ${member}.\n\n${mine ? `THEIR OWN READINGS, sent by their app from their own notebooks (shell:lero-helper 6; the papers at the same addresses say what each part is):\n\n${mine}` : 'THEIR OWN READINGS: their app sent none with this question.'}` },
   ];
 
   try {
