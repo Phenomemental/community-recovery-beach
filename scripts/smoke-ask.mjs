@@ -117,7 +117,9 @@ try {
   ok(sys.includes('<paper name="where-and-when">') && sys.includes('1: Salem Hall, Tuesday and Thursday socials') && sys.includes('<paper name="spine:constitution">') && sys.includes('1: Members choose the Leadership Team.'), 'the papers the manifest names, the one beneath too, each line with its address');
   ok(!sys.includes("a private day of Ada's"), "nobody's days among the papers");
   ok(sys.includes("THE APP'S PLACES") && sys.includes('1: suggest: Leave a suggestion'), "the app's places from the shell, to link to");
-  ok(p.system[2] && p.system[2].text === 'THE PERSON ASKING signs in as ada.' && !p.system[2].cache_control, 'who is asking, after the cached papers');
+  ok(p.system[2] && p.system[2].text.endsWith('THE PERSON ASKING signs in as ada.') && !p.system[2].cache_control, 'who is asking, after the cached papers');
+  ok(p.system[2].text.startsWith('NOW: ' + ask.londonNow().slice(0, 12)) && /20\d\d/.test(p.system[2].text), "today's date and time in London, fresh each question", p.system[2].text);
+  ok(ask.londonNow(new Date('2026-12-17T15:20:00Z')) === 'Thursday, 17 December 2026 at 3:20 pm', 'the date read as a person says it', ask.londonNow(new Date('2026-12-17T15:20:00Z')));
   ok(p.system && p.system[1] && p.system[1].cache_control && p.system[1].cache_control.type === 'ephemeral', 'the papers are cached between questions');
   ok(p.model === 'claude-opus-5-5' && p.output_config?.effort === 'low' && p.fallbacks === 'default', 'Opus 5.5, low effort, a fallback on refusal', { model: p.model, oc: p.output_config, f: p.fallbacks });
   ok(JSON.stringify(p.messages) === JSON.stringify([{ role: 'user', content: 'When do you meet?' }]), 'one question, one message');
