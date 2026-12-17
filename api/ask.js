@@ -7,15 +7,20 @@
 // helper's shell on this beach, shell:lero-helper, and the door below compiles what the shell names:
 //   shell:lero-helper 3   the manifest: slot 1 its law (function:lero-helper, Community Recovery's own words for
 //                         David's helper at beach.happyseaurchin.com), slots 2 to 9 the papers it answers from,
-//                         a slot holding slots of its own for more; each paper read whole, every line carried
-//                         with its address, a sealed line carried as nothing.
+//                         a slot holding slots of its own for more. The window carries the law whole and a MAP of
+//                         the papers: each paper's opening line and each top position's first line, with its
+//                         address. The mind walks only the spindles a question needs, with the tool read(block,
+//                         spindle), as the asker (their pass), never pulling a paper whole (Matthew, 17 December
+//                         2026 15:34: "the shell is going to become hugely bloated"; the strata's physics).
 //   shell:lero-helper 4   who may ask: a colour (colour:leadership), and only a holder of a copy of its newest
 //                         turn is answered. Nothing named there, any member with a pass.
 //   shell:lero-helper 5   the app's places the answer may link to, 'page: what it is called', each written in
 //                         an answer as [what it is called](app:page), which the app turns into a button there.
-//   shell:lero-helper 6   the asker's own readings the app sends with each question (policies, constitution): the
-//                         app opens them on the asker's phone, as its own pages do, and sends one line a part, how
-//                         many of its lines they have answered. The server holds no key to them and keeps nothing.
+//   shell:lero-helper 6   the readings the app sends with each question (policies, constitution): the app opens
+//                         them on the asker's phone, as its own pages do, and sends one line a part, how many of
+//                         its lines the asker has answered and where the team is, as that page shows it to them.
+//                         The mind reads them only when a question needs them, with the tool my_readings. The
+//                         server holds no key to them and keeps nothing.
 // The window also names who is asking, by the name their pass carries, so the law can fit the answer to them.
 // The leaders change what it answers from, and how, by writing those blocks; no change here.
 //
@@ -51,7 +56,7 @@ export const SHELL = 'shell:lero-helper';
 export function londonNow(d = new Date()) {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).format(d);
 }
-const PER_PAPER = 120000, ALL_PAPERS = 320000, QUESTION_MAX = 2000, TURNS_MAX = 12, MINE_MAX = 12000;
+const READ_MAX = 24000, LINE_MAX = 200, QUESTION_MAX = 2000, TURNS_MAX = 12, MINE_MAX = 16000, STEPS_MAX = 8;
 
 // ── Settings as pasted ──
 export function cleaned(value) {
@@ -160,6 +165,47 @@ export function holdersOf(colour) {
   return out;
 }
 
+// A position's first line: its own words, or its underscore's, cut short; a sealed one says so.
+function firstLine(node) {
+  if (typeof node === 'string') return node.trim();
+  if (!node || typeof node !== 'object') return '';
+  if (isGray(node)) return '(sealed)';
+  return '_' in node ? firstLine(node._) : '';
+}
+function cut(t, n = LINE_MAX) { t = String(t).replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; }
+const hasBeneath = (n) => !!n && typeof n === 'object' && !isGray(n) && Object.keys(n).some((k) => /^[1-9]$/.test(k));
+// A paper's map: its opening line, then each top position's first line with its address, '▸' where more lies beneath.
+export function mapOf(block) {
+  if (!block || typeof block !== 'object') return '';
+  const out = [];
+  const top = firstLine(block);
+  if (top) out.push(`0: ${cut(top, 300)}`);
+  for (let i = 1; i <= 9; i++) {
+    const n = block[String(i)];
+    if (n === undefined) continue;
+    const t = firstLine(n);
+    if (t || hasBeneath(n)) out.push(`${i}: ${cut(t || '(a position with more beneath)')}${hasBeneath(n) ? ' ▸' : ''}`);
+  }
+  return out.join('\n');
+}
+// One spindle of a paper the shell names, read as the asker: every line beneath it with its address.
+export async function readAt(req, names, block, spindle) {
+  if (!names.includes(block)) return `"${block}" is not among the papers the shell names: ${names.join(', ')}.`;
+  const r = await read(req, block);
+  if (r.status !== 200) return `${block} could not be read just now.`;
+  const digits = String(spindle || '').replace(/[^0-9]/g, '');
+  let node = blockOf(r.body);
+  for (const d of digits) {
+    if (!node || typeof node !== 'object' || isGray(node) || !(d in node)) return `Nothing stands at ${block} ${digits}.`;
+    node = node[d];
+  }
+  if (isGray(node)) return `${block} ${digits || '0'} is sealed: it cannot be read here.`;
+  let text = linesOf(node, digits).join('\n');
+  if (!text) return `Nothing stands at ${block} ${digits || '0'}.`;
+  if (text.length > READ_MAX) text = text.slice(0, READ_MAX) + '\n[… more beneath: read a deeper address for the rest]';
+  return text;
+}
+
 // The door: the shell, then what its manifest names. null when the shell cannot be read.
 export async function door(req) {
   const s = await read(req, SHELL);
@@ -172,21 +218,18 @@ export async function door(req) {
     const l = await read(req, lawName);
     if (l.status === 200) law = linesOf(blockOf(l.body)).join('\n');
   }
-  let total = 0;
-  const parts = [];
+  const names = [], parts = [];
   for (const name of paperNames) {
     if (name.startsWith('*:')) continue; // a paper on another beach is not reached from here
     const r = await read(req, name);
     if (r.status !== 200) continue;
-    let text = linesOf(blockOf(r.body)).join('\n');
-    if (!text) continue;
-    if (text.length > PER_PAPER) text = text.slice(0, PER_PAPER) + '\n[… the rest of this paper is not shown here]';
-    if (total + text.length > ALL_PAPERS) break;
-    total += text.length;
-    parts.push(`<paper name="${name}">\n${text}\n</paper>`);
+    const map = mapOf(blockOf(r.body));
+    if (!map) continue;
+    names.push(name);
+    parts.push(`<paper name="${name}">\n${map}\n</paper>`);
   }
   const places = shell['5'] && typeof shell['5'] === 'object' ? linesOf(shell['5']).join('\n') : '';
-  return { who, lawName, law, places, papers: parts.join('\n\n') };
+  return { who, lawName, law, places, names, map: parts.join('\n\n') };
 }
 
 // The asker's own readings, as their app sent them: plain lines, each cut short, all of it at most MINE_MAX.
@@ -286,20 +329,43 @@ export default async function handler(req, res) {
   const mine = mineOf(body && body.mine);
   const system = [
     { type: 'text', text: `THE LAW you answer by, ${shell.lawName}, each line with its address:\n\n${shell.law}` },
-    { type: 'text', text: `THE PAPERS you answer from, each named, each line with its address:\n\n${shell.papers || '(no papers could be read just now: say so, and answer only from the safety routes in the law)'}${shell.places ? `\n\nTHE APP'S PLACES you may link to (shell:lero-helper 5):\n\n${shell.places}` : ''}`, cache_control: { type: 'ephemeral' } },
-    { type: 'text', text: `NOW: ${londonNow()} in the UK (London time). Count days from here: what is before now has happened, what is after it is still to come.\n\nTHE PERSON ASKING signs in as ${member}.\n\n${mine ? `THEIR OWN READINGS, sent by their app from their own notebooks (shell:lero-helper 6; the papers at the same addresses say what each part is):\n\n${mine}` : 'THEIR OWN READINGS: their app sent none with this question.'}` },
+    { type: 'text', text: `THE MAP of the papers you answer from (shell:lero-helper 3): each paper's opening line and each top position's first line, with its address; ▸ marks more beneath. Walk only what the question needs with the tool read, as deep as it takes.\n\n${shell.map || '(no papers could be read just now: say so, and answer only from the safety routes in the law)'}${shell.places ? `\n\nTHE APP'S PLACES you may link to (shell:lero-helper 5):\n\n${shell.places}` : ''}`, cache_control: { type: 'ephemeral' } },
+    { type: 'text', text: `NOW: ${londonNow()} in the UK (London time). Count days from here: what is before now has happened, what is after it is still to come.\n\nTHE PERSON ASKING signs in as ${member}. ${mine ? 'Their app sent their readings and where the team is with this question: the tool my_readings gives them.' : 'Their app sent no readings with this question.'}` },
+  ];
+  const tools = [
+    { name: 'read', description: 'Read one spindle of a paper named on the map, as the person asking: every line beneath that address, each with its address. Omit spindle for the whole paper only when it is small; otherwise walk the address the question needs (e.g. 2, then 21).',
+      input_schema: { type: 'object', properties: { block: shell.names.length ? { type: 'string', enum: shell.names } : { type: 'string' }, spindle: { type: 'string', description: 'the address, digits from the paper\'s root, e.g. 21' } }, required: ['block'] } },
+    { name: 'my_readings', description: "The person asking's own readings of our policies and constitution, one line a part (how many of its lines they have read), with where the team is on that part as their app shows it to them (shell:lero-helper 6).",
+      input_schema: { type: 'object', properties: {} } },
   ];
 
   try {
-    const msg = await claude(key).beta.messages.create({
-      model: cleaned(process.env.ASK_MODEL) || 'claude-opus-5-5',
-      max_tokens: 4000,
-      output_config: { effort: cleaned(process.env.ASK_EFFORT) || 'low' },
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      system,
-      messages: conversation(question, body && body.history),
-    });
+    const messages = conversation(question, body && body.history);
+    let msg = null;
+    for (let step = 0; step < STEPS_MAX; step++) {
+      msg = await claude(key).beta.messages.create({
+        model: cleaned(process.env.ASK_MODEL) || 'claude-opus-5-5',
+        max_tokens: 4000,
+        output_config: { effort: cleaned(process.env.ASK_EFFORT) || 'low' },
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        system,
+        tools,
+        messages,
+      });
+      if (msg.stop_reason !== 'tool_use') break;
+      messages.push({ role: 'assistant', content: msg.content });
+      const results = [];
+      for (const b of msg.content || []) {
+        if (b.type !== 'tool_use') continue;
+        const input = b.input || {};
+        const text = b.name === 'read' ? await readAt(req, shell.names, String(input.block || ''), input.spindle)
+          : b.name === 'my_readings' ? (mine || 'Their app sent no readings with this question.')
+          : 'No such tool.';
+        results.push({ type: 'tool_result', tool_use_id: b.id, content: text });
+      }
+      messages.push({ role: 'user', content: results });
+    }
     if (msg.stop_reason === 'refusal') {
       return res.status(200).json({ answer: "I can't help with that one here. If you need someone now: Samaritans on 116 123, free, any time, or 999 in an emergency." });
     }

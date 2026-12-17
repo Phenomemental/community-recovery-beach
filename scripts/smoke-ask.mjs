@@ -117,7 +117,7 @@ try {
   ok(sys.includes('<paper name="where-and-when">') && sys.includes('1: Salem Hall, Tuesday and Thursday socials') && sys.includes('<paper name="spine:constitution">') && sys.includes('1: Members choose the Leadership Team.'), 'the papers the manifest names, the one beneath too, each line with its address');
   ok(!sys.includes("a private day of Ada's"), "nobody's days among the papers");
   ok(sys.includes("THE APP'S PLACES") && sys.includes('1: suggest: Leave a suggestion'), "the app's places from the shell, to link to");
-  ok(p.system[2] && p.system[2].text.includes('THE PERSON ASKING signs in as ada.') && p.system[2].text.endsWith('their app sent none with this question.') && !p.system[2].cache_control, 'who is asking, after the cached papers, and no readings when the app sent none');
+  ok(p.system[2] && p.system[2].text.includes('THE PERSON ASKING signs in as ada.') && p.system[2].text.endsWith('Their app sent no readings with this question.') && !p.system[2].cache_control, 'who is asking, after the cached papers, and no readings when the app sent none');
   ok(p.system[2].text.startsWith('NOW: ' + ask.londonNow().slice(0, 12)) && /20\d\d/.test(p.system[2].text), "today's date and time in London, fresh each question", p.system[2].text);
   ok(ask.londonNow(new Date('2026-12-17T15:20:00Z')) === 'Thursday, 17 December 2026 at 3:20 pm', 'the date read as a person says it', ask.londonNow(new Date('2026-12-17T15:20:00Z')));
   ok(p.system && p.system[1] && p.system[1].cache_control && p.system[1].cache_control.type === 'ephemeral', 'the papers are cached between questions');
@@ -127,12 +127,24 @@ try {
   const after = JSON.stringify((await call(beach, { headers: member })).body?.blocks);
   ok(before === after && !after.includes(':ask'), 'nothing written on the beach', { before, after });
 
-  console.log('\n— their own readings —');
-  r = await question('Where am I with the policies?', member, { mine: ['policies 11 Safeguarding: 3 of 5 lines read', 'policies 12 Data\nprotection: 0 of 4 lines read', 42, 'x'.repeat(500)] });
-  const t2 = asked[asked.length - 1].system[2].text;
-  ok(r.status === 200 && t2.includes('THEIR OWN READINGS, sent by their app') && t2.includes('policies 11 Safeguarding: 3 of 5 lines read') && t2.includes('policies 12 Data protection: 0 of 4 lines read'), "the asker's own readings, as their app sent them, in the window", t2);
-  ok(!t2.includes('x'.repeat(301)) && !asked[asked.length - 1].system[1].text.includes('Safeguarding: 3 of 5'), 'each line cut short; never among the cached papers');
-  ok(ask.mineOf('not a list') === '' && ask.mineOf(Array(100).fill('y'.repeat(290))).length <= 12000, 'only a list is read, and only so much of it');
+  console.log('\n— walking, never pulling whole —');
+  ok(sys.includes('THE MAP of the papers') && JSON.stringify(p.tools.map((t) => t.name)) === JSON.stringify(['read', 'my_readings']), 'a map in the window and two tools, read and my_readings', p.tools);
+  ok(ask.mapOf({ _: 'A paper', 1: 'one line', 2: { _: 'a part', 1: 'deep words never on the map' } }) === '0: A paper\n1: one line\n2: a part ▸', 'the map: opening lines only, ▸ where more lies beneath');
+  let step = 0;
+  reply = () => (++step === 1
+    ? { stop_reason: 'tool_use', content: [{ type: 'thinking', thinking: '', signature: 'sig' }, { type: 'tool_use', id: 't1', name: 'read', input: { block: 'where-and-when', spindle: '1' } }, { type: 'tool_use', id: 't2', name: 'my_readings', input: {} }, { type: 'tool_use', id: 't3', name: 'read', input: { block: "now:ada", spindle: '' } }] }
+    : { stop_reason: 'end_turn', content: [{ type: 'text', text: 'You have read 3 of 5 in Safeguarding.' }] });
+  r = await question('Where am I with the policies?', member, { mine: ['policies 11 Safeguarding: I have read 3 of 5 lines', 'policies 12 Data\nprotection: I have read 0 of 4 lines', 42, 'x'.repeat(500)] });
+  const second = asked[asked.length - 1], back = second.messages[second.messages.length - 1].content, said = second.messages[second.messages.length - 2];
+  ok(r.status === 200 && r.body.answer === 'You have read 3 of 5 in Safeguarding.' && step === 2, 'it walks, then answers', r);
+  ok(said.role === 'assistant' && said.content[0].type === 'thinking', 'its own turn passed back unchanged, thinking and all');
+  ok(back[0].tool_use_id === 't1' && back[0].content.startsWith('1: Salem Hall'), 'read: the one spindle, as the asker, with its address', back[0]);
+  ok(back[1].content.includes('policies 11 Safeguarding: I have read 3 of 5 lines') && back[1].content.includes('policies 12 Data protection') && !back[1].content.includes('x'.repeat(301)), 'my_readings: the lines the app sent, each cut short', back[1]);
+  ok(back[2].content.includes('is not among the papers the shell names'), 'a block the shell does not name is not read', back[2]);
+  ok(!JSON.stringify(second.system).includes('Safeguarding: I have read'), 'the readings never sit in the window, only in the tool');
+  ok((await ask.readAt({ headers: member }, ['where-and-when'], 'where-and-when', '9')).startsWith('Nothing stands'), 'an empty address says so');
+  ok(ask.mineOf('not a list') === '' && ask.mineOf(Array(100).fill('y'.repeat(190))).length <= 16000, 'only a list is read, and only so much of it');
+  reply = () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'We meet at Salem Hall on Tuesdays and Thursdays.' }] });
 
   console.log('\n— who may ask —');
   const n = asked.length;
